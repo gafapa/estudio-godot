@@ -4,7 +4,7 @@ Use this guide when producing or integrating visual assets, shaders or effects. 
 
 ## Establish a measurable budget
 
-Before a representative art batch, the technical artist and platform engineer agree on provisional limits in `docs/arte/guia_estilo.md`. Include target hardware, renderer, resolution, frame-time target, representative scene and worst expected asset density. Mark unmeasured limits as hypotheses.
+Before a representative art batch, the technical artist and the engineer agree on provisional limits in `docs/arte/guia_estilo.md`. Include target hardware, renderer, resolution, frame-time target, representative scene and worst expected asset density. Mark unmeasured limits as hypotheses.
 
 Track the constraints that could affect this game: texture memory and dimensions, visible geometry, material/draw-call count, simultaneous particles, transparency/overdraw, animation cost and loading time. Record shared frame budgets once; subsystem budgets must fit within them. Do not adopt example triangle counts, compression formats or fixed LOD counts without checking platform support and need.
 

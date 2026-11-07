@@ -4,4 +4,4 @@ The Architect writes/updates contracts; the Producer approves/integrates them. E
 
 Each boundary has docs/contracts/ documentation, a src/game/contracts/ type where useful, deterministic tests/fixtures/ and tests validating them. Integrate the contract before dependent implementation tickets.
 
-Telemetry catalog: telemetry.md, implemented by M0-02.
+Telemetry catalog: telemetry.md, implemented by M1-B.

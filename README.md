@@ -33,11 +33,12 @@ The installer preserves existing files and hooks. Personalize the generated proj
 
 ## What is included
 
-- Seventeen role profiles, with native Codex TOML and Claude Code definitions.
+- Seven role profiles (architect, designer, engineer, technical artist, reviewer, researcher, playtester), with native Codex TOML and Claude Code definitions routed to Opus, Sonnet or Haiku by role.
 - Codex uses only `gpt-6.1-sol` and `gpt-6-luna`, with `medium` or `low` reasoning. See [model routing](assets/plantilla/docs/guides/codex-models.md).
 - Prototype and milestone planning, reference research, scoped ownership and sequential integration.
 - Immutable lint, data and nonempty test gates; independent behavior review and critical-system checks.
-- [Faster delivery](assets/plantilla/docs/guides/fast-delivery.md) through focused development checks and conservative reuse of matching machine evidence.
+- Fast delivery: lint of changed files while coding, import skipped when nothing changed, conservative reuse of matching machine evidence, and fast-forward integration so the integrated commit is the gated one.
+- Enforced code quality: typed GDScript with unsafe access as errors, auto-formatting hook, strict gdlint limits and a [GDScript patterns guide](assets/plantilla/docs/guides/gdscript-patterns.md).
 - [Quiet engine testing](assets/plantilla/docs/guides/quiet-godot-tests.md): headless by default, verified owned-process closure, bounded runs and five-second lease-free gaps. Other applications' engines are left untouched.
 - Conditional guides for level design, technical art and interactive audio.
 
@@ -45,7 +46,7 @@ The main session is the Producer; the user is the Director. Actual delegation, m
 
 ## Validation
 
-On 2026-10-24, 49 local regression checks passed, including native Windows process-containment checks and simulated tool scenarios. A separate isolated fixture passed two real harness tests using Godot 4.7.2 and GdUnit4 6.2.2 in headless mode. Logs confirmed owned-process closure and five-second gaps; the final process inventory was empty. These results do not qualify rendering, audible quality, exports, hardware devices or other games.
+On 2026-11-07, 55 local regression checks passed and a real Godot 4.7.2 headless fixture ran the harness and the GDScript patterns guide with typed warnings as errors ([record](docs/validation-2026-11-07.md)). Earlier engine evidence is in the [2026-10-24 record](docs/validation-2026-10-24.md). These results do not qualify rendering, audible quality, exports, hardware devices or other games.
 
 ```bash
 python -m pip install -r assets/plantilla/tools/requirements.txt
@@ -58,3 +59,11 @@ python scripts/build_pages.py
 GitHub Actions runs regression checks on Windows before deploying the static `site/` directory to GitHub Pages. It does not claim a real Godot run on the hosted runner. The Pages build creates a clean, deterministic skill ZIP and SHA-256 checksum from the skill's source folders; it excludes Git metadata, caches and local validation artifacts.
 
 The website is self-contained, with local OFL-licensed Barlow fonts and no analytics. The specialized production guides link to the Agency Agents references that informed their workflows.
+
+## Repository maintenance
+
+Keep `SKILL.md`, `assets/plantilla/`, `references/`, `scripts/`, `site/`, the publication workflow and font licenses: these are the maintained skill, installable project template and website sources. The Codex profiles are generated from the Claude role definitions and routing in `scripts/generate_codex_agents.py`; both profile sets are required for installation.
+
+Historical engine evidence and its reproduction steps are retained in the [validation record](docs/validation-2026-10-24.md) and its sanitized log. Old fixture projects, copied addons, import caches, browser inspection captures and publication staging copies are disposable after their useful findings have been recorded there.
+
+`site/downloads/` is generated output, excluded from Git. Run `python scripts/build_pages.py` before serving or publishing the website to restore its ZIP and checksum links. Python bytecode caches can also be removed; use `python -B` for maintenance checks to avoid recreating them. Keep temporary validation projects outside this checkout and remove them after recording their results.

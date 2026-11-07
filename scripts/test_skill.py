@@ -14,6 +14,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+# Engines the user has open must not change results; real guard behavior is covered with stubs.
+os.environ["GODOT_PROCESS_PATTERN"] = "^studio-regression-no-such-engine$"
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "assets/plantilla"
 BASH = shutil.which("bash")
@@ -203,6 +205,26 @@ class MetadataTests(unittest.TestCase):
                 self.assertNotIn(b"\r", path.read_bytes())
                 result = subprocess.run([BASH, "-n", str(path)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class PatternGuideTests(unittest.TestCase):
+    def test_guide_examples_pass_project_format_and_lint(self):
+        import re
+        guide = (TEMPLATE / "docs/guides/gdscript-patterns.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"```gdscript\n(.*?)```", guide, re.DOTALL)
+        self.assertGreaterEqual(len(blocks), 7)
+        with tempfile.TemporaryDirectory(prefix="studio-patterns-") as temporary:
+            root = Path(temporary)
+            shutil.copy(TEMPLATE / "gdlintrc", root / "gdlintrc")
+            files = []
+            for index, block in enumerate(blocks):
+                path = root / f"example_{index}.gd"
+                path.write_text(block, encoding="utf-8", newline="\n")
+                files.append(str(path))
+            for module in (["gdtoolkit.formatter", "--check"], ["gdtoolkit.linter"]):
+                with self.subTest(tool=module[0]):
+                    result = subprocess.run([sys.executable, "-m", *module, *files], cwd=root, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class TestLogTests(unittest.TestCase):
@@ -487,8 +509,8 @@ echo 'No test cases found'
 exit 2
 ''', encoding="utf-8", newline="\n")
         engine.chmod(engine.stat().st_mode | 0o111)
-        environment = dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="10")
-        result = self.command(BASH, "tools/test.sh", environment=environment, timeout=25)
+        environment = dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="30", GODOT_YIELD_SECONDS="1")
+        result = self.command(BASH, "tools/test.sh", environment=environment, timeout=60)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("TESTS_FAILED", result.stdout + result.stderr)
         self.assertIn("exit code 2", result.stdout + result.stderr)
@@ -504,10 +526,103 @@ echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orph
 exit 0
 ''', encoding="utf-8", newline="\n")
         engine.chmod(engine.stat().st_mode | 0o111)
-        environment = dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="10")
-        result = self.command(BASH, "tools/test.sh", environment=environment, timeout=25)
+        environment = dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="30", GODOT_YIELD_SECONDS="1")
+        result = self.command(BASH, "tools/test.sh", environment=environment, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("TESTS_OK", result.stdout)
+
+    def fake_test_engine(self, calls):
+        runner = self.project / "addons/gdUnit4/bin/GdUnitCmdTool.gd"
+        runner.parent.mkdir(parents=True, exist_ok=True)
+        runner.write_text("# Simulated runner\n", encoding="utf-8")
+        engine = self.project / "fake-engine.sh"
+        engine.write_text(f'''#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = --import ]; then echo import >> "{calls.as_posix()}"; mkdir -p .godot; exit 0; fi
+done
+echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orphans'
+''', encoding="utf-8", newline="\n")
+        engine.chmod(engine.stat().st_mode | 0o111)
+        return dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="30", GODOT_YIELD_SECONDS="1")
+
+    def test_test_script_skips_import_only_when_project_is_unchanged(self):
+        calls = self.base / "imports.log"
+        environment = self.fake_test_engine(calls)
+        def run():
+            result = self.command(BASH, "tools/test.sh", environment=environment, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+        run()
+        self.assertIn("IMPORT_SKIPPED", run())
+        (self.project / "src/game/new_resource.gd").write_text("extends Node\n", encoding="utf-8")
+        self.assertNotIn("IMPORT_SKIPPED", run())
+        (self.project / "src/game/new_resource.gd").unlink()
+        self.assertNotIn("IMPORT_SKIPPED", run())
+        self.assertNotIn("IMPORT_SKIPPED", self.command(BASH, "tools/test.sh", environment={**environment, "GODOT_FORCE_IMPORT": "1"}, timeout=60).stdout)
+        self.assertEqual(len(calls.read_text().splitlines()), 4)
+
+    def test_dev_check_lints_only_changed_gdscript(self):
+        self.commit("baseline")
+        calls = self.base / "lint.log"
+        (self.project / "tools/lint.sh").write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{calls.as_posix()}"\n', encoding="utf-8", newline="\n")
+        for name in ("validate_data.sh", "test.sh"):
+            (self.project / "tools" / name).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8", newline="\n")
+        self.commit("stub checks")
+        self.git("checkout", "-qb", "feat/lint")
+        (self.project / "src/game/changed.gd").write_text("extends Node\n", encoding="utf-8")
+        self.commit("changed script")
+        (self.project / "src/game/untracked.gd").write_text("extends Node\n", encoding="utf-8")
+        result = self.command(BASH, "tools/dev_check.sh", "tests")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls.read_text().split(), ["src/game/changed.gd", "src/game/untracked.gd"])
+
+    def test_gate_forwards_fresh_and_rejects_unknown_options(self):
+        self.stub_ci()
+        (self.project / "docs/backlog/test.md").write_text("### TEST-04 - Behavior\n- **Allowed paths:** `behavior.txt`\n", encoding="utf-8")
+        self.commit("baseline")
+        (self.project / "behavior.txt").write_text("good\n", encoding="utf-8")
+        sha = self.commit("behavior")
+        environment = self.cache_environment()
+        for extra, cached in (((), "false"), ((), "true"), (("--fresh",), "false")):
+            result = self.command(BASH, "tools/gate.sh", sha, "TEST-04", "HEAD~1", *extra, environment=environment)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"cached={cached}", result.stdout)
+        self.assertEqual(self.command(BASH, "tools/gate.sh", sha, "TEST-04", "--bogus").returncode, 2)
+
+    def test_integrate_fast_forwards_gated_commit_and_rejects_stale_branch(self):
+        self.stub_ci()
+        (self.project / "docs/backlog/test.md").write_text("### TEST-05 - Behavior\n- **Allowed paths:** `behavior.txt`, `other.txt`\n", encoding="utf-8")
+        self.commit("baseline")
+        self.git("checkout", "-qb", "feat/one")
+        (self.project / "behavior.txt").write_text("good\n", encoding="utf-8")
+        sha = self.commit("behavior")
+        self.git("checkout", "-q", "main")
+        self.git("checkout", "-qb", "feat/two")
+        (self.project / "other.txt").write_text("other\n", encoding="utf-8")
+        self.commit("other")
+        self.git("checkout", "-q", "main")
+        environment = self.cache_environment()
+        result = self.command(BASH, "tools/integrate.sh", "feat/one", "TEST-05", environment=environment)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"INTEGRATED TEST-05 {sha}", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), sha)
+        stale = self.command(BASH, "tools/integrate.sh", "feat/two", "TEST-05", environment=environment)
+        self.assertEqual(stale.returncode, 1, stale.stdout + stale.stderr)
+        self.assertIn("INTEGRATE_REJECTED", stale.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), sha)
+
+    def test_post_edit_hook_formats_in_place_and_blocks_lint_errors(self):
+        script = self.project / "src/game/hook_probe.gd"
+        payload = json.dumps({"tool_input": {"file_path": str(script)}})
+        script.write_text("extends Node\nfunc probe() -> int:\n    return 1\n", encoding="utf-8")
+        result = self.command(BASH, "tools/hooks/claude_post_edit.sh", input=payload, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("reformatted", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("\tret" + "urn 1", script.read_text(encoding="utf-8"))
+        script.write_text("extends Node\n\n\nfunc BadName() -> void:\n\tpass\n", encoding="utf-8")
+        blocked = self.command(BASH, "tools/hooks/claude_post_edit.sh", input=payload, timeout=60)
+        self.assertEqual(blocked.returncode, 2, blocked.stdout + blocked.stderr)
+        self.assertIn("function-name", blocked.stderr)
 
     def test_gate_ignores_dirty_worktree(self):
         self.stub_ci()

@@ -3,12 +3,19 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 
-QUERY = r"""$ErrorActionPreference='Stop'; $items=@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^Godot.*\.exe$' } | Select-Object ProcessId,Name); ConvertTo-Json -InputObject $items -Compress"""
+QUERY = r"""$ErrorActionPreference='Stop'; $items=@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match $env:GODOT_PROCESS_PATTERN } | Select-Object ProcessId,Name); ConvertTo-Json -InputObject $items -Compress"""
+# Override only to isolate regression tests from engines the user has open.
+DEFAULT_PATTERN = r"^Godot.*\.exe$" if os.name == "nt" else r"godot"
+
+
+def process_pattern():
+    return os.environ.get("GODOT_PROCESS_PATTERN") or DEFAULT_PATTERN
 
 
 def inventory():
@@ -17,13 +24,14 @@ def inventory():
         rows = []
         for line in result.stdout.splitlines():
             fields = line.strip().split(None, 1)
-            if len(fields) == 2 and "godot" in fields[1].lower():
+            if len(fields) == 2 and re.search(process_pattern(), fields[1], re.IGNORECASE):
                 rows.append({"ProcessId": int(fields[0]), "Name": fields[1]})
         return rows
     executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
     if not executable:
         raise RuntimeError("Windows process inventory is unavailable")
-    result = subprocess.run([executable, "-NoProfile", "-NonInteractive", "-Command", QUERY],
+    environment = dict(os.environ, GODOT_PROCESS_PATTERN=process_pattern())
+    result = subprocess.run([executable, "-NoProfile", "-NonInteractive", "-Command", QUERY], env=environment,
                             capture_output=True, text=True, timeout=30, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     rows = json.loads(result.stdout.lstrip("\ufeff").strip())
     if not isinstance(rows, list):
@@ -31,7 +39,7 @@ def inventory():
     for row in rows:
         if (not isinstance(row, dict) or type(row.get("ProcessId")) is not int
                 or row["ProcessId"] <= 0 or not isinstance(row.get("Name"), str)
-                or not row["Name"].lower().startswith("godot")):
+                or not re.search(process_pattern(), row["Name"], re.IGNORECASE)):
             raise RuntimeError("Invalid Godot process identity")
     return rows
 

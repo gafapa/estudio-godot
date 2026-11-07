@@ -25,11 +25,20 @@ godot_guard_acquire || exit 2
 trap godot_guard_release EXIT
 mkdir -p tools/out; touch tools/out/.gdignore
 LOG=tools/out/test.log
-# Import every run: removed resources and project settings invalidate timestamp-only caches.
-"$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . --import > tools/out/import.log 2>&1
-RC=$?
-if [ "$RC" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' tools/out/import.log; then
-  echo 'TESTS_FAILED: project import failed' >&2; tail -20 tools/out/import.log >&2; exit 2
+# Reimport unless every imported file (paths, sizes, mtimes) matches the last successful import.
+# Fresh worktrees used by the gate have no .godot directory, so they always import.
+STAMP=tools/out/import.stamp
+CURRENT="$("$PY" tools/import_stamp.py . 2>/dev/null)" || CURRENT=""
+if [ -z "${GODOT_FORCE_IMPORT:-}" ] && [ -n "$CURRENT" ] && [ -d .godot ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$CURRENT" ]; then
+  echo 'IMPORT_SKIPPED: project unchanged since the last successful import'
+else
+  rm -f "$STAMP"
+  "$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . --import > tools/out/import.log 2>&1
+  RC=$?
+  if [ "$RC" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' tools/out/import.log; then
+    echo 'TESTS_FAILED: project import failed' >&2; tail -20 tools/out/import.log >&2; exit 2
+  fi
+  "$PY" tools/import_stamp.py . > "$STAMP" 2>/dev/null || rm -f "$STAMP"
 fi
 "$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a "res://$TARGET" -c --ignoreHeadlessMode -rd res://tools/out/reports -rc 2 > "$LOG" 2>&1
 RC=$?

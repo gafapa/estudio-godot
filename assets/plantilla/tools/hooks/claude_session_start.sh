@@ -13,5 +13,5 @@ git branch --list 'feat/*' 'fix/*' --no-merged main 2>/dev/null || true
 if [ -f docs/DIRECTOR.md ]; then
   awk '/^## Needs the Director|^## Pending decisions/{active=1;print;next} /^## /{active=0} active{print}' docs/DIRECTOR.md
 fi
-echo 'Resume with /sprint after reading CLAUDE.md and the backlog.'
+echo 'Resume with /sprint.'
 exit 0

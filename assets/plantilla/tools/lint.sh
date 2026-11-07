@@ -5,11 +5,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
 
 FIX=0
-case "${1:-}" in
-  --fix) FIX=1 ;;
-  "") ;;
-  *) echo "Usage: tools/lint.sh [--fix]" >&2; exit 2 ;;
-esac
+if [ "${1:-}" = --fix ]; then FIX=1; shift; fi
+for ARG in "$@"; do
+  case "$ARG" in
+    -*) echo "Usage: tools/lint.sh [--fix] [files...]" >&2; exit 2 ;;
+    *.gd) [ -f "$ARG" ] || { echo "Missing file: $ARG" >&2; exit 2; } ;;
+    *) echo "Not a GDScript file: $ARG" >&2; exit 2 ;;
+  esac
+done
 
 PY="${PYTHON:-python}"
 command -v "$PY" >/dev/null 2>&1 || PY=python3
@@ -30,10 +33,12 @@ GDLINT="$(find_tool gdlint)" && GDFORMAT="$(find_tool gdformat)" || {
   exit 2
 }
 
-FILES=()
-while IFS= read -r f; do FILES+=("$f"); done < <(
-  find src tests tools -name '*.gd' -not -path '*/addons/*' -not -path 'tools/godot-api/*' -not -path 'tools/out/*' | sort
-)
+FILES=("$@")
+if [ "${#FILES[@]}" -eq 0 ]; then
+  while IFS= read -r f; do FILES+=("$f"); done < <(
+    find src tests tools -name '*.gd' -not -path '*/addons/*' -not -path 'tools/godot-api/*' -not -path 'tools/out/*' | sort
+  )
+fi
 if [ "${#FILES[@]}" -eq 0 ]; then echo "lint: no GDScript files"; exit 0; fi
 
 RC=0

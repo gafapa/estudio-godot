@@ -1,81 +1,66 @@
 # Studio roles and delivery policy
 
-Canonical ownership, review and ticket contract. Documentation, identifiers and comments are English. Role IDs and legacy file paths remain stable for compatibility.
+The Producer's reference for ownership, risk, review and tickets. Subagents receive their ticket and profile instead of this file.
 
-## Roles and ownership
+## Roles
 
-For Codex model and reasoning assignments, use [the model routing guide](guides/codex-models.md) and `.codex/agents/*.toml`. Claude Code profiles remain in `.claude/agents/`. Model selection does not alter ownership, permissions or required evidence.
+| Role | Model (Claude) | Owns |
+|---|---|---|
+| Producer (main session) | session model | Vision, plan, backlog, Director inbox, shared files, integration |
+| arquitecto | opus | docs/contracts/, src/game/contracts/, tests/fixtures/, contract tests, docs/adr/ |
+| disenador-juego | sonnet | docs/design/, data/content/, data/balance/, tools/balance/, assigned translations |
+| ingeniero | sonnet | src/sim/, src/game/ (not contracts), src/ui/, tools/, addons/, export_presets.cfg, their tests |
+| artista-tecnico | sonnet | src/world/, shaders/, visual assets, src/audio/, assets/audio/, bus layout, their tests |
+| revisor | sonnet | Review reports; adversarial tests on qa/<ID> when assigned; no production edits |
+| investigador-juegos | haiku | docs/referencias/ |
+| playtester | haiku | docs/playtests/, bot session outputs |
 
-| Role | Owned work |
+Codex routing is in [codex-models.md](guides/codex-models.md). For high-risk tickets, launch the author and the reviewer with the strongest available model (Claude: `model: opus` override) when the host supports overrides. Add a specialist role (sound, UI, release) only when the project needs that expertise repeatedly; keep ownership disjoint and regenerate Codex profiles.
+
+A ticket's Allowed paths narrow role ownership. Shared files (licenses, translations, project settings) need explicit assignment or are edited by the Producer during integration. Never run two tickets with overlapping patterns at once.
+
+## Risk
+
+| Risk | Applies to |
 |---|---|
-| Producer (main session) | Vision, plan, backlog, Director inbox, integration and decisions |
-| investigador-juegos | Reference research in docs/referencias/ |
-| disenador-juego | Specs in docs/design/ and limited example content |
-| arquitecto | docs/contracts/, src/game/contracts/, fixtures, contract tests and ADRs |
-| ingeniero-gameplay | src/sim/, src/game/ except contracts and assigned launcher files; unit tests |
-| ingeniero-ui | src/ui/, UI tests and assigned translation files |
-| artista-tecnico | src/world/, shaders/, visual assets and visual tests |
-| disenador-sonido | src/audio/, assets/audio/, audio tests and assigned bus layout |
-| disenador-contenido | Assigned data/content/ batches and translation files |
-| analista-balance | data/balance/, tools/balance/, tools/balance.sh and reports |
-| ingeniero-plataforma | tools/, addons/, export_presets.cfg, excluding explicit ticket reservations |
-| qa-tester | Integration, visual and soak tests, bot and reproducible reports |
-| revisor-codigo | Technical review; no production edits |
-| revisor-diseno | Design review reports |
-| director-arte | Visual review reports |
-| revisor-jugabilidad | Gameplay review reports |
-| playtester | Bot sessions, telemetry analysis and playtest reports |
-| responsable-lanzamiento | Release material and feedback; publication requires authorization |
+| High | Saves and migrations, monetization, contracts with two or more integrated consumers, determinism that replays or networking depend on |
+| Medium | Player-visible behavior and new systems |
+| Low | Internal tools, isolated content, prototypes behind a debug flag |
 
-Ticket Allowed paths restrict role ownership. Shared licenses, translations and project settings need explicit assignment or serialized integration. Do not launch overlapping patterns. The Architect writes/updates contracts; the Producer approves/integrates them.
-
-## Specialized production guides
-
-Read only guides relevant to the ticket:
-
-- [Level design](guides/level-design.md): the game designer specifies spatial intent; explicitly assigned gameplay engineers or technical artists implement the blockout and scenes. Content designers retain their assigned data-only scope.
-- [Technical art](guides/technical-art.md): technical artists coordinate asset/import budgets with the platform engineer and measure representative load.
-- [Audio](guides/audio.md): the sound designer specifies routing, concurrency, mixing and lifecycle behavior with the existing gameplay contracts.
-
-QA checks affected criteria using these guides. Shared budgets and design documents still require explicit Allowed paths; consulting a guide grants no additional ownership. Missing human, listening or target-hardware evidence remains pending.
-
-All engine work follows [quiet Godot testing](guides/quiet-godot-tests.md): prefer headless, close and verify owned processes after every invocation, release the machine lease and yield five seconds for other applications. Respect active unrelated engines and never terminate them. Review concurrency does not authorize overlapping engine runs.
-
-## Definition of Ready
-
-A ticket has objective, context, owner, milestone, risk, dependencies, disjoint Allowed paths and observable criteria. Integrate shared contracts/fixtures before consumers. Architects and reviewers doing work requiring a gate need a ticket and explicit paths too.
-
-Group coherent small edits with one owner and verification outcome; keep critical systems and unrelated work separate. For a small change to an approved system, the ticket can be its specification. Documentation and ADR depth follow the actual decision, not a fixed document count. See [fast delivery](guides/fast-delivery.md).
+In M0-M1 nothing is high risk unless it touches saves or monetization: prototype code is expected to change. When unsure between low and medium, pick medium.
 
 ## Quality gates
 
-| Level | Low risk | Medium risk | High risk |
+| Check | Low | Medium | High |
 |---|---|---|---|
-| N0 immutable commit: zone, lint, data, nonempty tests | Required | Required | Required |
-| N1 independent QA with its own evidence | Required | Required | Required |
-| N2 code review | Optional | Required | Required |
-| N2 art review | Required when visible | Required when visible | Required when visible |
-| N2 gameplay review | Required when playable | Required when playable | Required when playable |
-| N3 adversarial tests | Optional | Required with full rigor | Required |
+| N0 gate on the committed SHA: zone, lint, data, nonempty tests | Yes | Yes | Yes, `--fresh` |
+| N1 QA with independent evidence | Yes | Yes | Yes, separate reviewer |
+| N2 code review | Optional | Yes | Yes, separate reviewer |
+| N2 visual / gameplay review | When visible / playable | When visible / playable | When visible / playable |
+| N3 adversarial tests | No | With full rigor | Yes |
 
-High risk: saves, contracts, determinism, economy and shared foundations. Medium: player-visible behavior. Low: internal tools or isolated content without meaningful player effects. Use medium when uncertain. Rigor does not weaken this matrix: light uses concise specs and design review only for pillar changes; standard reviews new systems; full adds ADRs and adversarial cases for critical work.
+For low and medium risk, one `revisor` instance covers QA and every applicable N2 check, with a separate result per responsibility. High risk uses two `revisor` instances (QA, code) started concurrently. Reviewers receive ticket, spec, base and SHA, never the author's conclusions. A new commit invalidates approvals for the criteria it touches.
 
-For low/medium risk, one qualified reviewer independent of the author may fulfill N1 and applicable N2 responsibilities, with separate criterion results and verdicts. Use specialists when expertise is missing. High-risk tickets retain separate QA and technical reviewers plus applicable specialist/adversarial checks. Launch separate reviews concurrently when capacity, isolated outputs and Godot/device locks permit.
+The gate reuses a passing receipt for the same SHA, tools and environment for up to 24 hours; zone checks always rerun and failures are never cached. Reviewers may cite the receipt but must reproduce criteria themselves. Full CI, screenshots, listening, exports and device checks are never cached. Use `--fresh` for high risk, suspected flakiness or changed system state.
 
-N0 may reuse a matching successful quick-CI receipt under the fast delivery guide; zone checks always rerun. Reviewers still gather independent scenario and inspection evidence. Use fresh execution for high-risk delivery and suspected flaky/external-state changes. Full CI and human/device qualification are not cached.
+Never waive a failed machine check or blocking finding as debt. Approved minor notes become tickets. After three failed review rounds, narrow, redesign or block the ticket.
 
-Never waive a machine failure or blocking review as debt. Minor approved notes become tickets. After three failed review iterations narrow, redesign or block the ticket. New commits invalidate approval for changed criteria. Reviewers receive ticket, spec and SHA, not author conclusions.
+## Ready, delivery and integration
 
-Integrate sequentially, validate the merge commit with `bash tools/ci.sh --quick --commit <merge-SHA> --fresh` (complete test suite, no exports) and inspect affected screenshots. Revert failed integration without deleting the author's branch. Mark INTEGRATED only after checks pass.
+**Ready:** objective, context, owner, milestone, risk, dependencies, disjoint Allowed paths and observable criteria. Integrate contracts and fixtures before their consumers. For a small change to an approved system the ticket is the spec. Group small related edits with one owner and one verification outcome into one ticket; keep saves, contracts, economy and unrelated work separate, and use the highest risk of the group.
+
+**Delivery:** the author rebases on main, commits, runs the gate and reports ticket, SHA, files, evidence per criterion and limitations. Logs and PNGs stay in files; summaries stay short. Every review ends with `VERDICT: APPROVED`, `VERDICT: APPROVED_WITH_NOTES` or `VERDICT: CHANGES_REQUIRED`.
+
+**Integration:** one ticket at a time with `bash tools/integrate.sh <branch> <ID>`. It refuses non-fast-forward merges, so main always equals a gated SHA and needs no extra CI run. If main moved, the author rebases, the gate runs on the new SHA, and reviewers recheck only criteria touched by the rebase. Inspect affected captures, then mark the ticket INTEGRATED with its SHA.
 
 ## Ticket format
 
 ```markdown
 ### M1-01 - Short title
-- **Role:** ingeniero-gameplay
+- **Role:** ingeniero
 - **Milestone:** M1
 - **Risk:** medium
-- **Depends on:** M0-02
+- **Depends on:** M0-01
 - **Origin:** spec / Director / PT-001#1
 - **Status:** READY | IN_PROGRESS (branch) | INTEGRATED SHA | RETURNED | BLOCKED
 - **Objective:** Observable outcome
@@ -86,12 +71,12 @@ Integrate sequentially, validate the merge commit with `bash tools/ci.sh --quick
 - **Out of scope:** Explicit exclusions
 ```
 
-Patterns are relative POSIX globs: * stays within a component; ** crosses directories. Validate both sides of renames and deletions. No ignored-path exemption.
+Patterns are relative POSIX globs: `*` stays within one path component, `**` crosses directories. Renames and deletions are checked on both sides.
 
-## Delivery and review
+## Guides
 
-Delivery reports identify ticket, SHA, files, criteria evidence, limitations and proposals outside the zone. Keep summaries short; store logs and PNGs in files. Every review ends with VERDICT: APPROVED, VERDICT: APPROVED_WITH_NOTES or VERDICT: CHANGES_REQUIRED.
+Give an agent only the guide its ticket needs: [gdscript-patterns](guides/gdscript-patterns.md) for code, [level-design](guides/level-design.md), [technical-art](guides/technical-art.md), [audio](guides/audio.md). [quiet-godot-tests](guides/quiet-godot-tests.md) documents the engine wrappers for whoever maintains `tools/`. Missing human, listening or hardware evidence stays pending, never passed.
 
-## Milestones and resumption
+## Milestones
 
-Use docs/PLAN.md. Automatic mode chooses continue, iterate, reduce scope, pivot or stop with evidence in docs/DIRECTOR.md; gated mode waits. Missing hardware evidence is pending, never passed. Honor existing authorization. SessionStart displays saved state; it does not schedule future sessions.
+docs/PLAN.md holds criteria and status. Automatic mode decides continue, iterate, reduce scope, pivot or stop with evidence in docs/DIRECTOR.md; gated mode waits. The SessionStart hook shows saved state; it does not schedule sessions.
