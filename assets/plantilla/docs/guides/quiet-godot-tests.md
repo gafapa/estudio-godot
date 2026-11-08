@@ -16,9 +16,13 @@ The guard launches through `tools/run_owned_godot.py`. On Windows a private kill
 
 The guard releases its lease only after a verified closure receipt. An unverified shutdown fails the run and quarantines the lease for inspection. Never remove a quarantine or kill an unrelated editor to force a retry. Preserve the user's existing editors and other applications; do not use global process-name termination.
 
+## Memory pressure and interrupted runs
+
+Check free memory before launching an engine, a long suite or several agents; on a tight machine run one engine at a time and keep other heavy sessions closed. A run killed by the host or agent harness (out of memory, usage limit, timeout) is not a result: record it as interrupted, close only its owned orphans, and relaunch once when memory allows or the user asks. Never report an interrupted run as passing or failing. Do not run formatters such as `lint --fix` concurrently with tests on the same worktree: they rewrite files the engine is parsing.
+
 ## Tests requiring rendering
 
-Only explicitly rendered checks set `GODOT_REQUIRE_RENDERING=1`. `tools/screenshot.sh` does this for its actual capture, uses dummy audio and positions the window offscreen; imports remain headless. Use a bounded capture and close it immediately. Do not silently substitute headless images for a real rendering check. Leave manual interaction/listening pending when it would interrupt the user and has not been requested.
+Only explicitly rendered checks set `GODOT_REQUIRE_RENDERING=1`. `tools/screenshot.sh` does this for its actual capture, uses dummy audio and positions the window offscreen; imports remain headless. Use a bounded capture and close it immediately. Do not silently substitute headless images for a real rendering check. Give captures enough frames for asynchronous loading and read the image: a loading screen or spinner is a failed capture, not evidence. Leave manual interaction/listening pending when it would interrupt the user and has not been requested.
 
 Keep stdout/log evidence with engine version, test count and exit status. Confirm `GODOT_OWNED_CLEANUP_OK ... active=0` and `GODOT_YIELD` in engine logs; run a read-only process inventory after the batch to confirm no owned engine remains. Missing engine/addon or an active unrelated engine is a limitation, never a passed test.
 
