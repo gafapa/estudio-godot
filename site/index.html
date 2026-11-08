@@ -60,14 +60,14 @@ python scripts/instalar.py \
     </section>
 
     <section class="evidence" id="evidence" aria-labelledby="evidence-title"><div class="frame">
-      <div class="section-intro"><h2 id="evidence-title">Proof before approval.</h2><p>Explicit evidence, with limits attached. The local checks below were recorded on 24 October 2026.</p></div>
+      <div class="section-intro"><h2 id="evidence-title">Proof before approval.</h2><p>Explicit evidence, with limits attached. The local checks below were recorded on 7 and 8 November 2026.</p></div>
       <div class="table-wrap"><table><caption>Recorded validation of the studio skill</caption><thead><tr><th scope="col">Check</th><th scope="col">What was verified</th></tr></thead><tbody>
-        <tr><th scope="row">49 regression checks</th><td>Installation, model profiles, commit isolation, cache invalidation and native Windows helper-process containment. Engine scenarios in this suite are simulated.</td></tr>
-        <tr><th scope="row">2 real Godot tests</th><td>The generated harness passed with Godot 4.7.2 and GdUnit4 6.2.2 in an isolated headless fixture.</td></tr>
+        <tr><th scope="row">57 regression checks</th><td>Installation, model profiles, commit isolation, per-check cache reuse and invalidation, fast-forward integration and native Windows helper-process containment. Engine scenarios in this suite are simulated.</td></tr>
+        <tr><th scope="row">4 real Godot tests</th><td>The generated harness and the GDScript patterns guide passed with Godot 4.7.2 in an isolated headless fixture, with typed warnings as errors.</td></tr>
         <tr><th scope="row">Owned engines closed</th><td>Import and suite logs confirmed closure and five-second lease-free gaps. The final Godot process inventory was empty.</td></tr>
         <tr><th scope="row">Qualification still matters</th><td>These checks do not establish rendered quality, audible quality, exports, device behavior or the quality of another game.</td></tr>
       </tbody></table></div>
-      <a href="https://github.com/gafapa/estudio-godot/blob/main/docs/validation-2026-10-24.md">Read the validation record ↗</a>
+      <a href="https://github.com/gafapa/estudio-godot/blob/main/docs/validation-2026-11-07.md">Read the validation record ↗</a>
     </div></section>
 
     <section class="frame quiet" aria-labelledby="quiet-title"><h2 id="quiet-title">Leave room to work.</h2><div><p>Engine tests run headless and silent where suitable. Each bounded run closes its owned process tree, verifies closure, releases its machine lease and pauses for five seconds.</p><p>Other applications get a turn. Existing engines are left untouched. A genuine rendering check can use a bounded offscreen capture; headless results never stand in for visual proof.</p><a href="https://github.com/gafapa/estudio-godot/blob/main/assets/plantilla/docs/guides/quiet-godot-tests.md">Read the quiet testing policy ↗</a></div></section>
@@ -76,7 +76,8 @@ python scripts/instalar.py \
       <details><summary>Can it work on an existing game?</summary><p>Yes. The workflow inspects the project and preserves appropriate architecture, files and hooks. Review preserved entries and merge intended updates rather than reinstalling over your work.</p></details>
       <details><summary>Does it run a studio automatically?</summary><p>The main session coordinates available tools and authorized agents. Model access and delegation depend on your host. A session hook is a reminder, not a scheduler; the skill does not continue after a closed session.</p></details>
       <details><summary>What stays under my control?</summary><p>The game's vision, scope and creative direction. Publication, spending and destructive changes require existing or newly given authorization. Documentation and code are English; player-facing localization follows the game.</p></details>
-      <details><summary>How do faster checks stay useful?</summary><p>Focused checks shorten development feedback. Matching successful machine evidence can be reused for up to 24 hours and unchanged projects skip reimport. Ownership checks always rerun, critical delivery uses fresh validation, and reviewers retain independent judgment.</p></details>
+      <details><summary>How do faster checks stay useful?</summary><p>Focused checks shorten development feedback. Lint, data and tests are each reused for up to 24 hours when the files they read are unchanged, so documentation commits and pushes of a gated commit skip the engine, and unchanged projects skip reimport. Ownership checks always rerun, critical delivery uses fresh validation, and reviewers retain independent judgment.</p></details>
+      <details><summary>Does it write everything from scratch?</summary><p>No. Engineers use Godot built-ins first, then maintained, permissively licensed addons pinned in the project and recorded with their licenses. Custom code is reserved for the core mechanic or for needs no vetted library covers.</p></details>
     </div></section>
   </main>
   <footer class="frame"><h2>Your next playable.</h2><div><a href="https://github.com/gafapa/estudio-godot">Open the repository ↗</a><p>estudio-godot · Built by <a href="https://github.com/gafapa">Pablo Gallego</a></p><p>Local fonts: Barlow and Barlow Condensed, <a href="fonts/OFL-Barlow.txt">SIL Open Font License</a>. No analytics or third-party runtime requests.</p></div></footer>

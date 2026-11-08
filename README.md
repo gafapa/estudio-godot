@@ -37,7 +37,8 @@ The installer preserves existing files and hooks. Personalize the generated proj
 - Codex uses only `gpt-6.1-sol` and `gpt-6-luna`, with `medium` or `low` reasoning. See [model routing](assets/plantilla/docs/guides/codex-models.md).
 - Prototype and milestone planning, reference research, scoped ownership and sequential integration.
 - Immutable lint, data and nonempty test gates; independent behavior review and critical-system checks.
-- Fast delivery: lint of changed files while coding, import skipped when nothing changed, conservative reuse of matching machine evidence, and fast-forward integration so the integrated commit is the gated one.
+- Fast delivery: lint of changed files while coding, import skipped when nothing changed, lint, data and tests each reused when the files they read are unchanged (documentation commits and pushes of a gated commit skip the engine), and fast-forward integration so the integrated commit is the gated one.
+- Reuse before building: Godot built-ins first, then maintained, permissively licensed addons pinned under `addons/` and recorded in `assets/LICENSES.md`; custom code for the core mechanic or unmet needs.
 - Enforced code quality: typed GDScript with unsafe access as errors, auto-formatting hook, strict gdlint limits and a [GDScript patterns guide](assets/plantilla/docs/guides/gdscript-patterns.md).
 - [Quiet engine testing](assets/plantilla/docs/guides/quiet-godot-tests.md): headless by default, verified owned-process closure, bounded runs and five-second lease-free gaps. Other applications' engines are left untouched.
 - Conditional guides for level design, technical art and interactive audio.
@@ -46,7 +47,7 @@ The main session is the Producer; the user is the Director. Actual delegation, m
 
 ## Validation
 
-On 2026-11-07, 55 local regression checks passed and a real Godot 4.7.2 headless fixture ran the harness and the GDScript patterns guide with typed warnings as errors ([record](docs/validation-2026-11-07.md)). Earlier engine evidence is in the [2026-10-24 record](docs/validation-2026-10-24.md). These results do not qualify rendering, audible quality, exports, hardware devices or other games.
+On 2026-11-08, 57 local regression checks passed. On 2026-11-07 a real Godot 4.7.2 headless fixture ran the harness and the GDScript patterns guide with typed warnings as errors ([record](docs/validation-2026-11-07.md)). Earlier engine evidence is in the [2026-10-24 record](docs/validation-2026-10-24.md). These results do not qualify rendering, audible quality, exports, hardware devices or other games.
 
 ```bash
 python -m pip install -r assets/plantilla/tools/requirements.txt
@@ -64,6 +65,6 @@ The website is self-contained, with local OFL-licensed Barlow fonts and no analy
 
 Keep `SKILL.md`, `assets/plantilla/`, `references/`, `scripts/`, `site/`, the publication workflow and font licenses: these are the maintained skill, installable project template and website sources. The Codex profiles are generated from the Claude role definitions and routing in `scripts/generate_codex_agents.py`; both profile sets are required for installation.
 
-Historical engine evidence and its reproduction steps are retained in the [validation record](docs/validation-2026-10-24.md) and its sanitized log. Old fixture projects, copied addons, import caches, browser inspection captures and publication staging copies are disposable after their useful findings have been recorded there.
+Engine evidence and reproduction steps are retained in the [current](docs/validation-2026-11-07.md) and [earlier](docs/validation-2026-10-24.md) validation records and the earlier sanitized log. Old fixture projects, copied addons, import caches, browser inspection captures and publication staging copies are disposable after their useful findings have been recorded there.
 
 `site/downloads/` is generated output, excluded from Git. Run `python scripts/build_pages.py` before serving or publishing the website to restore its ZIP and checksum links. Python bytecode caches can also be removed; use `python -B` for maintenance checks to avoid recreating them. Keep temporary validation projects outside this checkout and remove them after recording their results.

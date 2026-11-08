@@ -13,7 +13,7 @@ Turn a game idea into a playable project through research, design, implementatio
 - Preserve the user's game, constraints and decisions; installing the studio does not authorize product changes.
 - Automatic mode (default) makes reversible in-scope decisions and records them in `docs/DIRECTOR.md`; gated mode waits at creative and milestone decisions. Ask before spending, publishing or destroying user work unless already authorized.
 - Delegate only independent work with disjoint file ownership. Without delegation, work sequentially and say review was not independent.
-- Permissive code, CC0 or original assets, OFL fonts unless the user decides otherwise; record sources in `assets/LICENSES.md`.
+- Reuse before building: Godot built-ins, then maintained addons that meet the criteria in the [patterns guide](assets/plantilla/docs/guides/gdscript-patterns.md). Permissive code, CC0 or original assets, OFL fonts unless the user decides otherwise; record sources in `assets/LICENSES.md`.
 - Run Godot only through the project's `tools/*.sh` wrappers (headless, bounded, one engine at a time, verified closure). Never leave engines running or touch the user's editors. Details: [quiet Godot testing](assets/plantilla/docs/guides/quiet-godot-tests.md).
 
 ## 1. Establish the project
@@ -64,7 +64,7 @@ Neither proves exports or devices. Fix failures before relying on the gates.
 
 Read [references/bucle.md](references/bucle.md). The installed `docs/AGENTES.md` holds the risk and review matrix; project skills `investigar`, `spec`, `sprint`, `playtest` and `hito` run each stage. M0 has two parallel tickets (typed core, launcher and captures); telemetry, bot and exports wait in `docs/backlog/later.md` until a milestone needs them.
 
-Delivery loop: focused `tools/dev_check.sh` while coding, `tools/gate.sh` on the rebased commit, independent review, `tools/integrate.sh` fast-forward. Main always equals a gated SHA, so integration needs no extra CI run. Continue ready work within scope through M4, keep the Director inbox current and report what to play. Prepare M5 artifacts locally; publishing needs authorization. Persist ticket state, branches, SHAs, evidence and next action; the SessionStart hook reminds, it does not schedule.
+Delivery loop: focused `tools/dev_check.sh` while coding, `tools/gate.sh` on the rebased commit, independent review, `tools/integrate.sh` fast-forward. Main always equals a gated SHA, so integration needs no extra CI run. The gate caches lint, data and tests by the committed files each reads, so unchanged checks are not repeated. Continue ready work within scope through M4, keep the Director inbox current and report what to play. Prepare M5 artifacts locally; publishing needs authorization. Persist ticket state, branches, SHAs, evidence and next action; the SessionStart hook reminds, it does not schedule.
 
 ## Maintenance
 
