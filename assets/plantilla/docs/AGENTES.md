@@ -41,7 +41,7 @@ In M0-M1 nothing is high risk unless it touches saves or monetization: prototype
 
 For low and medium risk, one `revisor` instance covers QA and every applicable N2 check, with a separate result per responsibility. High risk uses two `revisor` instances (QA, code) started concurrently. Reviewers receive ticket, spec, base and SHA, never the author's conclusions. A new commit invalidates approvals for the criteria it touches.
 
-The gate reuses a passing receipt for the same SHA, tools and environment for up to 24 hours; zone checks always rerun and failures are never cached. Reviewers may cite the receipt but must reproduce criteria themselves. Full CI, screenshots, listening, exports and device checks are never cached. Use `--fresh` for high risk, suspected flakiness or changed system state.
+The gate caches lint, data and tests separately. A check is reused for up to 24 hours when the committed files it reads, the tools and the relevant environment (`GODOT*`, `TEST_*`, `PYTHON*`, locale) match a passing run. Documentation, `.claude/`, `.codex/` and root Markdown never trigger tests, and shell differences such as Git hook variables never invalidate the cache; zone checks always rerun and failures are never cached. Reviewers may cite the receipt but must reproduce criteria themselves. Full CI, screenshots, listening, exports and device checks are never cached. Use `--fresh` for high risk, suspected flakiness or changed system state.
 
 Never waive a failed machine check or blocking finding as debt. Approved minor notes become tickets. After three failed review rounds, narrow, redesign or block the ticket.
 

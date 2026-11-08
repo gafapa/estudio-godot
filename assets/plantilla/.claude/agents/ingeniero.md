@@ -11,6 +11,7 @@ Own `src/sim/`, `src/game/` (except contracts), `src/ui/`, `tools/`, `addons/`, 
 - Rules: keep state and rules out of nodes where practical, mutate only through validated commands, seed RNG per subsystem, inject the clock, test invariants and edge cases.
 - UI: read `docs/design/ux/pantallas.md`; use containers, anchors, safe areas, focus navigation and `tr()` keys; never mutate game rules from UI code; capture several aspect ratios with `tools/screenshot.sh`.
 - Tools: idempotent, bounded, explicit errors; preserve hooks, user data and device settings; never uninstall apps or stop unrelated emulators.
+- Reuse before building: check Godot built-ins, then maintained addons that meet the criteria in the patterns guide. Vendor them under `addons/` at a pinned version, record them in `assets/LICENSES.md` and do not edit vendored code.
 - Ask the Architect for contract changes instead of editing boundaries.
 
 ## Delivery

@@ -2,6 +2,35 @@
 
 Copy these shapes instead of inventing new ones. They are checked against Godot 4.7 with the project's warnings-as-errors settings and gdlint rules.
 
+## Reuse before building
+
+Before writing a general-purpose system, look in this order and use the first good fit:
+
+1. **Godot built-ins:** `Tween`, `AnimationTree`, `AStarGrid2D` and navigation, `TileMapLayer`, `ResourceSaver` and `ConfigFile`, `TranslationServer`, `InputMap`, `Theme`, `MultiplayerAPI`.
+2. **A maintained addon** from the Godot Asset Library or GitHub for common needs such as dialogue, state machines and behavior trees, input remapping, camera effects or debug consoles.
+
+Adopt an addon only when all of these hold:
+
+- It supports the project's Godot version.
+- It has a permissive license (MIT, Apache-2.0, BSD, zlib or CC0).
+- It has had commits or a release in about the last year, and its issues get answers.
+- It has tests or wide use.
+- It does not need editor-only code at runtime.
+
+To adopt one:
+
+1. Vendor it at a pinned version under `addons/<name>/`. Do not download it at runtime.
+2. Record name, version, URL and license in `assets/LICENSES.md`.
+3. Note the alternatives you considered in the spec or ADR.
+4. Keep game rules behind a small project-owned class, so you can replace the addon.
+5. Do not edit vendored code. If you must patch it, record the patch in `assets/LICENSES.md`.
+
+Build it yourself when:
+
+- the system is the game's core mechanic or differentiator,
+- no candidate meets these criteria, or
+- the dependency is larger than the feature, for example a 20-line helper.
+
 ## Layout
 
 | Path | Contents |

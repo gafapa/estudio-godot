@@ -17,3 +17,5 @@ These results do not qualify rendering, audio, exports, devices or another game.
 ## Context size
 
 Mandatory text read per delegated agent fell from about 24.6 KB (CLAUDE.md, AGENTES.md, fast-delivery, quiet testing guide, profile; CLAUDE.md was also read twice in Claude Code) to about 4.6 KB (auto-loaded CLAUDE.md and profile). SKILL.md fell from 10.1 KB to 6.3 KB and the five project skills from 7.7 KB to 5.5 KB. These are file sizes, not measured session token usage.
+
+Follow-up on 2026-11-08: the gate now caches lint, data and tests separately, keyed by the committed files each check reads plus tools and relevant environment. Documentation-only commits and pre-push runs of a gated SHA reuse earlier passes instead of rerunning Godot (confirmed by observing a real pre-push hook environment: Git adds `GIT_EXEC_PATH`, `GIT_PREFIX` and changes `PATH`, `TEMP` and `SHLVL`, which previously invalidated every receipt). The template also gained a reuse-before-building rule with addon selection criteria. Regression suite: 57/57 passing; Codex profiles current.

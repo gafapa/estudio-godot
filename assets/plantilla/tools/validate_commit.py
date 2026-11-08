@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from validation_cache import fingerprint, load_receipt, save_receipt
+from validation_cache import CHECKS, check_inputs, check_key, fingerprint, load_receipt, save_receipt
 from workflow_metrics import record
 
 
@@ -20,6 +20,16 @@ def git(root, *args):
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Git failed")
     return result.stdout.strip()
+
+
+def passed_checks(results, pending, returncode):
+    """Checks proven to pass: per-check results from ci.sh, or all of them on a clean exit."""
+    try:
+        lines = results.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return list(pending) if returncode == 0 else []
+    outcomes = dict(line.split(" ", 1) for line in lines if " " in line)
+    return [check for check in pending if outcomes.get(check) == "ok"]
 
 
 def main():
@@ -37,6 +47,7 @@ def main():
     returncode = 2
     cache_hit = False
     commit = ""
+    reused = {}
     try:
         commit = git(root, "rev-parse", "--verify", f"{args.commit}^{{commit}}")
         if args.ticket:
@@ -45,6 +56,77 @@ def main():
             if result.returncode:
                 returncode = result.returncode
                 return result.returncode
+        git_binary = Path(shutil.which("git") or "git")
+        bash = shutil.which("bash")
+        if not bash and os.name == "nt":
+            candidate = git_binary.resolve().parent.parent / "bin/bash.exe"
+            if candidate.is_file():
+                bash = str(candidate)
+        if not bash:
+            raise RuntimeError("Bash is required (Git Bash on Windows)")
+        output_root = root / "tools/out/validation"
+        output_root.mkdir(parents=True, exist_ok=True)
+        output_root = output_root.resolve()
+        if not output_root.is_relative_to(root):
+            raise RuntimeError("Validation output must stay inside the project")
+        environment = dict(os.environ)
+        # Lock inheritance applies only within the same checkout, never to this snapshot.
+        environment.pop("GODOT_LOCK_HELD", None)
+        environment.pop("GODOT_LOCK_CHECKOUT", None)
+        quick = bool(args.quick or args.ticket)
+        tree = git(root, "ls-tree", "-r", commit).splitlines()
+        # External submodules and symlink targets are not fully identified by the SHA.
+        external = any(line.startswith(("160000 ", "120000 ")) for line in tree)
+        base_key = fingerprint(root, "", bash, environment) if quick and not external else None
+        keys = {check: check_key(base_key, check, check_inputs(tree, check)) for check in CHECKS} if base_key else {}
+        cache_directory = output_root / "cache"
+        label = "GATE" if args.ticket else "COMMIT_CI"
+        if keys and not args.fresh:
+            for check, key in keys.items():
+                receipt = load_receipt(cache_directory, key, check)
+                if receipt:
+                    reused[check] = receipt
+        pending = [check for check in CHECKS if check not in reused]
+        if quick and not pending:
+            cache_hit = True
+            returncode = 0
+            evidence = ",".join(sorted({receipt["log"] for receipt in reused.values()}))
+            print(f"{label}_OK commit={commit} cached=true evidence={evidence}", flush=True)
+            return 0
+        for check in pending:
+            if check in keys:
+                # A fresh attempt supersedes older evidence, including when it fails.
+                (cache_directory / f"{keys[check]}.json").unlink(missing_ok=True)
+        run_directory = Path(tempfile.mkdtemp(prefix=f"{commit[:12]}-", dir=output_root))
+        worktree = run_directory / "snapshot"
+        git(root, "worktree", "add", "--detach", str(worktree), commit)
+        added = True
+        command = [bash, "tools/ci.sh", "--snapshot"]
+        if quick:
+            command.append("--quick")
+        log = run_directory / "ci.log"
+        results = run_directory / "checks.txt"
+        run_environment = dict(environment, CI_RESULT_FILE=str(results))
+        run_environment.pop("CI_ONLY", None)
+        if quick:
+            # Older ci.sh versions ignore CI_ONLY and run everything, which is still correct.
+            run_environment["CI_ONLY"] = ",".join(pending)
+        if reused:
+            print(f"CI_REUSED {','.join(sorted(reused))} (inputs unchanged since a passing run)", flush=True)
+        with log.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(command, cwd=worktree, env=run_environment, stdout=stream, stderr=subprocess.STDOUT)
+        print(log.read_text(encoding="utf-8", errors="replace")[-12000:], end="", flush=True)
+        returncode = result.returncode
+        passed = passed_checks(results, pending, returncode)
+        if keys and fingerprint(root, "", bash, environment) == base_key:
+            # Tool/environment changes during the run invalidate reuse.
+            for check in passed:
+                try:
+                    save_receipt(cache_directory, keys[check], check, commit, log)
+                except (OSError, ValueError) as error:
+                    print(f"WARNING: Could not cache {check} validation: {error}", file=sys.stderr)
+        print(f"{label}_{'OK' if returncode == 0 else 'FAILED'} commit={commit} cached=false evidence={log}", flush=True)
+        return returncode
         git_binary = Path(shutil.which("git") or "git")
         bash = shutil.which("bash")
         if not bash and os.name == "nt":
@@ -116,7 +198,7 @@ def main():
         try:
             record(root, "validation", time.monotonic() - started, args.ticket or "",
                    "passed" if returncode == 0 else "failed", commit=commit, cache_hit=cache_hit,
-                   mode="quick" if args.quick or args.ticket else "full")
+                   mode="quick" if args.quick or args.ticket else "full", reused=sorted(reused))
         except (OSError, ValueError) as error:
             print(f"WARNING: Could not record validation timing: {error}", file=sys.stderr)
 

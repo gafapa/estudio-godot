@@ -24,8 +24,18 @@ fi
 if [ "$SNAPSHOT" = 1 ]; then
   [ -z "$(git status --porcelain --untracked-files=normal)" ] || { echo 'Snapshot must be clean' >&2; exit 2; }
 fi
+# CI_ONLY (comma list) runs a subset; validate_commit.py sets it to checks whose inputs changed.
+# CI_RESULT_FILE receives one "<check> ok|failed" line per check that ran.
 FAILED=()
-run() { local name="$1"; shift; echo "CHECK $name"; if "$@"; then :; else FAILED+=("$name"); fi; }
+[ -z "${CI_RESULT_FILE:-}" ] || : > "$CI_RESULT_FILE"
+run() {
+  local name="$1"; shift
+  case ",${CI_ONLY:-$name}," in *",$name,"*) ;; *) echo "SKIP $name (unchanged inputs)"; return 0 ;; esac
+  echo "CHECK $name"
+  local outcome=ok
+  if ! "$@"; then FAILED+=("$name"); outcome=failed; fi
+  [ -z "${CI_RESULT_FILE:-}" ] || echo "$name $outcome" >> "$CI_RESULT_FILE"
+}
 run lint bash tools/lint.sh
 run data bash tools/validate_data.sh
 run tests bash tools/test.sh

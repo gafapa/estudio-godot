@@ -14,7 +14,7 @@ TODO: Add concrete pillars and genre constraints from docs/VISION.md.
 
 ## Code standards
 
-Follow docs/guides/gdscript-patterns.md. Typed GDScript (untyped declarations and unsafe access are errors), rules separated from presentation where practical, state changed only through validated commands, seeded RNG per subsystem, injectable clock, schema-validated balance data, versioned saves with migrations. Development telemetry stays local and off in release. Contract changes go through the Architect with an ADR.
+Follow docs/guides/gdscript-patterns.md. Reuse before building: use Godot built-ins first, then maintained, permissively licensed addons, and hand-write general systems only when neither fits (criteria in the guide). Typed GDScript (untyped declarations and unsafe access are errors), rules separated from presentation where practical, state changed only through validated commands, seeded RNG per subsystem, injectable clock, schema-validated balance data, versioned saves with migrations. Development telemetry stays local and off in release. Contract changes go through the Architect with an ADR.
 
 TODO: Specify genre exceptions, performance budgets and known traps.
 
@@ -23,7 +23,7 @@ TODO: Specify genre exceptions, performance budgets and known traps.
 | Command | Use |
 |---|---|
 | `bash tools/dev_check.sh <test-path>` | While coding: lint of changed files, data, focused tests. Not a delivery gate. |
-| `bash tools/gate.sh <SHA> <ID> [base] [--fresh]` | Delivery: zone check and full quick CI in an isolated worktree. Reuses a matching passing receipt unless `--fresh`. |
+| `bash tools/gate.sh <SHA> <ID> [base] [--fresh]` | Delivery: zone check, then lint, data and tests in an isolated worktree. A check is reused when the files it reads, the tools and the relevant environment match a pass from the last 24 h, so docs-only commits and pushes of a gated SHA skip Godot. `--fresh` reruns everything. |
 | `bash tools/integrate.sh <branch> <ID> [main] [--fresh]` | Fast-forward an approved branch; the gated SHA becomes main, so no extra CI run. |
 | `bash tools/ci.sh [--quick] [--commit SHA] [--fresh]` | Local CI; full mode adds Windows/Linux exports and PC smoke (after M2-01). |
 | `bash tools/test.sh [-v] [path]` | Nonempty GdUnit4 suite; reimports only when project files changed. |

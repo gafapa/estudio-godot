@@ -71,26 +71,51 @@ class QuietEngineTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
-    def test_fingerprint_tracks_tools_packages_environment_and_ignores_shell_transport(self):
+    def test_fingerprint_tracks_tools_packages_relevant_environment_and_ignores_shell_transport(self):
         with tempfile.TemporaryDirectory(prefix="studio-fingerprint-") as temporary:
             root = Path(temporary)
             (root / "tools").mkdir()
             tool = root / "tools/ci.sh"
             tool.write_text("first", encoding="utf-8")
             package = SimpleNamespace(metadata={"Name": "test-dependency"}, version="1", read_text=lambda _: "record-1")
+            settings = {"GODOT_TEST_MODE": "private", "TOKEN": "a"}
             with patch.object(CACHE.shutil, "which", return_value=sys.executable), patch.object(CACHE.importlib.metadata, "distributions", return_value=[package]):
-                first = CACHE.fingerprint(root, "sha", BASH, {"TOKEN": "private"})
+                first = CACHE.fingerprint(root, "sha", BASH, settings)
                 self.assertIsNotNone(first)
                 self.assertNotIn("private", first)
-                self.assertEqual(first, CACHE.fingerprint(root, "sha", BASH, {"TOKEN": "private", "SHLVL": "3", "PWD": "/other"}))
-                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, {"TOKEN": "changed"}))
-                self.assertNotEqual(first, CACHE.fingerprint(root, "other-sha", BASH, {"TOKEN": "private"}))
+                # Git hooks and other shells change transport variables; reuse must survive them.
+                transport = {**settings, "TOKEN": "b", "SHLVL": "3", "PWD": "/other", "PATH": "/hook:/bin",
+                             "TEMP": "/tmp", "GIT_EXEC_PATH": "/git-core", "GIT_PREFIX": ""}
+                self.assertEqual(first, CACHE.fingerprint(root, "sha", BASH, transport))
+                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, {**settings, "GODOT_TEST_MODE": "changed"}))
+                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, {**settings, "TEST_TIMEOUT": "5"}))
+                self.assertNotEqual(first, CACHE.fingerprint(root, "other-sha", BASH, settings))
                 self.assertIsNone(CACHE.fingerprint(root, "sha", BASH, {"BASH_ENV": "/external"}))
                 package.version = "2"
-                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, {"TOKEN": "private"}))
+                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, settings))
                 package.version = "1"
                 tool.write_text("second", encoding="utf-8")
-                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, {"TOKEN": "private"}))
+                self.assertNotEqual(first, CACHE.fingerprint(root, "sha", BASH, settings))
+
+    def test_check_inputs_ignore_unrelated_paths(self):
+        def tree(**blobs):
+            return [f"100644 blob {blob}\t{path}" for path, blob in blobs.items()]
+        base = {"src/player.gd": "a", "data/items.json": "b", "docs/PLAN.md": "c", "README.md": "d",
+                "tools/test.sh": "e", "project.godot": "f", "assets/hero.png": "g"}
+        def keys(paths):
+            entries = tree(**paths)
+            return {check: CACHE.check_key("base", check, CACHE.check_inputs(entries, check)) for check in CACHE.CHECKS}
+        original = keys(base)
+        changed = lambda path: {check for check, key in keys({**base, path: "z"}).items() if key != original[check]}
+        self.assertEqual(changed("docs/PLAN.md"), set())
+        self.assertEqual(changed("README.md"), set())
+        self.assertEqual(changed("src/player.gd"), {"lint", "tests"})
+        self.assertEqual(changed("data/items.json"), {"data", "tests"})
+        self.assertEqual(changed("assets/hero.png"), {"tests"})
+        self.assertEqual(changed("project.godot"), {"tests"})
+        self.assertEqual(changed("tools/test.sh"), {"lint", "data", "tests"})
+        # Unknown nested Markdown may be read by the game, so it still counts for tests.
+        self.assertEqual(changed("assets/credits.md"), {"tests"})
 
     def test_receipts_reject_missing_corrupt_expired_or_failed_evidence(self):
         with tempfile.TemporaryDirectory(prefix="studio-evidence-") as temporary:
@@ -98,21 +123,22 @@ class EvidenceTests(unittest.TestCase):
             directory = base / "cache"
             log = base / "ci.log"
             log.write_text("CI_LOCAL_OK\n", encoding="utf-8")
-            CACHE.save_receipt(directory, "key", "sha", log)
-            self.assertIsNotNone(CACHE.load_receipt(directory, "key"))
+            CACHE.save_receipt(directory, "key", "tests", "sha", log)
+            self.assertIsNotNone(CACHE.load_receipt(directory, "key", "tests"))
+            self.assertIsNone(CACHE.load_receipt(directory, "key", "lint"))
             path = directory / "key.json"
             original = json.loads(path.read_text(encoding="utf-8"))
             for change in ({"completed_at": 0}, {"completed_at": CACHE.time.time() + 500},
-                           {"returncode": 1}, {"key": "different"}, {"log": "../outside.log"}):
+                           {"returncode": 1}, {"key": "different"}, {"check": "lint"}, {"log": "../outside.log"}):
                 path.write_text(json.dumps({**original, **change}), encoding="utf-8")
-                self.assertIsNone(CACHE.load_receipt(directory, "key"))
+                self.assertIsNone(CACHE.load_receipt(directory, "key", "tests"))
             path.write_text(json.dumps(original), encoding="utf-8")
             log.write_text("Changed evidence", encoding="utf-8")
-            self.assertIsNone(CACHE.load_receipt(directory, "key"))
+            self.assertIsNone(CACHE.load_receipt(directory, "key", "tests"))
             log.unlink()
-            self.assertIsNone(CACHE.load_receipt(directory, "key"))
+            self.assertIsNone(CACHE.load_receipt(directory, "key", "tests"))
             path.write_text("not json", encoding="utf-8")
-            self.assertIsNone(CACHE.load_receipt(directory, "key"))
+            self.assertIsNone(CACHE.load_receipt(directory, "key", "tests"))
 
     def test_local_metrics_report_measured_phases_and_reject_invalid_times(self):
         with tempfile.TemporaryDirectory(prefix="studio-metrics-") as temporary:
@@ -362,7 +388,7 @@ sleep "${VALIDATION_DELAY:-0}"
         sha = self.commit("good cache baseline")
         environment = self.cache_environment()
         command = (sys.executable, "tools/validate_commit.py", "--commit", sha, "--quick")
-        for extra in ({}, {"CACHE_TEST_CONTEXT": "changed"}):
+        for extra in ({}, {"GODOT_CACHE_TEST_CONTEXT": "changed"}):
             result = self.command(*command, environment={**environment, **extra})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("cached=false", result.stdout)
@@ -377,6 +403,40 @@ sleep "${VALIDATION_DELAY:-0}"
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("cached=true", result.stdout)
         self.assertEqual((self.base / "runs.log").read_text().splitlines(), [sha, sha, sha, failed_sha, failed_sha])
+
+    def test_unchanged_checks_are_reused_across_commits_and_git_hooks(self):
+        ci = self.project / "tools/ci.sh"
+        ci.write_text('''#!/usr/bin/env bash
+set -eu
+printf '%s\n' "${CI_ONLY:-all}" >> "$VALIDATION_LOG"
+: > "$CI_RESULT_FILE"
+for CHECK in lint data tests; do
+  case ",${CI_ONLY:-$CHECK}," in *",$CHECK,"*) echo "$CHECK ok" >> "$CI_RESULT_FILE" ;; esac
+done
+''', encoding="utf-8", newline="\n")
+        (self.project / "data").mkdir(exist_ok=True)
+        (self.project / "data/items.json").write_text("[]\n", encoding="utf-8")
+        first = self.commit("code baseline")
+        environment = self.cache_environment()
+        validate = lambda sha, extra=None: self.command(sys.executable, "tools/validate_commit.py", "--commit", sha, "--quick",
+                                                       environment={**environment, **(extra or {})})
+        self.assertEqual(validate(first).returncode, 0)
+        (self.project / "docs/notes.md").write_text("Only documentation\n", encoding="utf-8")
+        docs = self.commit("docs only")
+        result = validate(docs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cached=true", result.stdout)
+        (self.project / "data/items.json").write_text('[{"id": "sword"}]\n', encoding="utf-8")
+        data = self.commit("data only")
+        result = validate(data)
+        self.assertIn("CI_REUSED lint", result.stdout)
+        # A pre-push hook runs with extra Git variables and a different PATH and temp directory.
+        hook = {"GIT_EXEC_PATH": "/git-core", "GIT_PREFIX": "", "TEMP": "/tmp", "SHLVL": "9",
+                "PATH": os.pathsep.join(("/hook-only", environment.get("PATH", "")))}
+        result = validate(data, hook)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cached=true", result.stdout)
+        self.assertEqual((self.base / "runs.log").read_text().splitlines(), ["lint,data,tests", "data,tests"])
 
     def test_cached_ci_does_not_skip_changed_zone_policy(self):
         self.stub_ci()
