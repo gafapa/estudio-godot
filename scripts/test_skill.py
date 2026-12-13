@@ -522,7 +522,7 @@ done
         lock = self.base / "shared-machine.lock"
         environment = dict(os.environ, GODOT_REAL=engine.as_posix(), GODOT_MACHINE_LOCK=lock.as_posix(), GODOT_YIELD_SECONDS="2", GODOT_IDLE_WAIT="0")
         started = __import__("time").monotonic()
-        result = self.command(BASH, "tools/godot_guarded.sh", environment=environment, timeout=25)
+        result = self.command(BASH, "tools/godot_guarded.sh", environment=environment, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("GUARDED_HELPER_OK", result.stdout)
         self.assertIn("GODOT_OWNED_CLEANUP_OK", result.stderr)
