@@ -125,7 +125,8 @@ def main():
                     save_receipt(cache_directory, keys[check], check, commit, log)
                 except (OSError, ValueError) as error:
                     print(f"WARNING: Could not cache {check} validation: {error}", file=sys.stderr)
-        print(f"{label}_{'OK' if returncode == 0 else 'FAILED'} commit={commit} cached=false evidence={log}", flush=True)
+        status = "OK" if returncode == 0 else "DEFERRED" if returncode == 75 else "FAILED"
+        print(f"{label}_{status} commit={commit} cached=false evidence={log}", flush=True)
         return returncode
         git_binary = Path(shutil.which("git") or "git")
         bash = shutil.which("bash")

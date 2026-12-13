@@ -43,6 +43,11 @@ if [ "${#FILES[@]}" -eq 0 ]; then echo "lint: no GDScript files"; exit 0; fi
 
 RC=0
 if [ "$FIX" = 1 ]; then
+  . tools/lib/godot_guard.sh
+  if godot_guard_checkout_busy "$ROOT"; then
+    echo "LINT_FIX_DEFERRED: an engine run is using this checkout; rerun --fix after it finishes" >&2
+    exit 75
+  fi
   "$GDFORMAT" "${FILES[@]}" 2>&1 | tail -2
 fi
 if ! OUT="$("$GDFORMAT" --check "${FILES[@]}" 2>&1)"; then

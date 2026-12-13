@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""Wait for machine-wide Godot idleness without terminating any process."""
+"""Wait for machine-wide Godot idleness and enough free memory, without terminating any process.
+
+Exit codes: 0 ready, 2 other engines still active, 3 inventory failed, 4 memory still too low.
+Codes 2 and 4 mean the run was deferred; they are not test results.
+"""
 import argparse
+import ctypes
 import json
 import os
 import re
@@ -63,6 +68,58 @@ def wait_for_idle(timeout, detect=inventory, now=time.monotonic, pause=time.slee
         pause(min(5, remaining))
 
 
+def available_megabytes():
+    """Physical memory available to new processes, or None where it cannot be measured."""
+    if os.name == "nt":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong),
+                        ("total_physical", ctypes.c_ulonglong), ("available_physical", ctypes.c_ulonglong),
+                        ("total_page", ctypes.c_ulonglong), ("available_page", ctypes.c_ulonglong),
+                        ("total_virtual", ctypes.c_ulonglong), ("available_virtual", ctypes.c_ulonglong),
+                        ("available_extended", ctypes.c_ulonglong)]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(MemoryStatus)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return status.available_physical // (1024 * 1024)
+    try:
+        with open("/proc/meminfo", encoding="ascii") as stream:
+            for line in stream:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def wait_for_memory(minimum, timeout, measure=available_megabytes, now=time.monotonic, pause=time.sleep):
+    """Wait until at least `minimum` MB are free; 0 disables the check, unknown memory proceeds."""
+    if minimum <= 0:
+        return True
+    deadline = now() + timeout
+    announced = False
+    while True:
+        available = measure()
+        if available is None or available >= minimum:
+            return True
+        if not announced:
+            print(f"GODOT_MEMORY_WAIT: {available} MB free, need {minimum} MB", file=sys.stderr, flush=True)
+            announced = True
+        remaining = deadline - now()
+        if remaining <= 0:
+            print(f"GODOT_LOW_MEMORY: {available} MB free, below GODOT_MIN_FREE_MB={minimum}; "
+                  "run deferred, not a test result. Close heavy sessions or lower the limit.", file=sys.stderr)
+            return False
+        pause(min(5, remaining))
+
+
+def minimum_free_megabytes():
+    value = os.environ.get("GODOT_MIN_FREE_MB", "1024")
+    if not value.isdigit():
+        raise ValueError("GODOT_MIN_FREE_MB must be a nonnegative integer")
+    return int(value)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=30)
@@ -70,7 +127,13 @@ def main():
     if args.timeout < 0:
         parser.error("timeout must be nonnegative")
     try:
-        return 0 if wait_for_idle(args.timeout) else 2
+        minimum = minimum_free_megabytes()
+    except ValueError as error:
+        parser.error(str(error))
+    try:
+        if not wait_for_idle(args.timeout):
+            return 2
+        return 0 if wait_for_memory(minimum, args.timeout) else 4
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print("GODOT_INVENTORY_FAILED: " + str(error), file=sys.stderr)
         return 3

@@ -81,6 +81,14 @@ godot_guard_release() {
     _GG_MINE=0; _GG_SLOT=""; unset GODOT_LOCK_HELD GODOT_LOCK_CHECKOUT
   fi
 }
+# True while a live engine run holds the checkout containing $1 (default: this checkout).
+# Formatters must not rewrite files the engine is parsing.
+godot_guard_checkout_busy() {
+  local top owner
+  top="$(git -C "${1:-$_GG_SOURCE}" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  owner="$(cat "$top/tools/out/.godot-checkout.lock/owner" 2>/dev/null)" || return 1
+  [ -n "$owner" ] && _gg_owner_alive "$owner"
+}
 godot_guard_mutex() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 2
   _GG_ME="${_GG_ME:-$$ $(_gg_winpid $$)}"

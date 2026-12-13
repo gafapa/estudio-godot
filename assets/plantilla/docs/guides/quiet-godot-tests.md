@@ -18,7 +18,7 @@ The guard releases its lease only after a verified closure receipt. An unverifie
 
 ## Memory pressure and interrupted runs
 
-Check free memory before launching an engine, a long suite or several agents; on a tight machine run one engine at a time and keep other heavy sessions closed. A run killed by the host or agent harness (out of memory, usage limit, timeout) is not a result: record it as interrupted, close only its owned orphans, and relaunch once when memory allows or the user asks. Never report an interrupted run as passing or failing. Do not run formatters such as `lint --fix` concurrently with tests on the same worktree: they rewrite files the engine is parsing.
+The guard checks free physical memory before each engine launch and waits up to `GODOT_IDLE_WAIT` for `GODOT_MIN_FREE_MB` (default 1024; 0 disables). If memory stays low it does not start the engine: `tools/test.sh` reports `TESTS_DEFERRED` and `ci.sh` reports `CI_LOCAL_DEFERRED`, both with exit code 75. A deferred check is neither a pass nor a failure and is never cached. Check memory yourself before starting several agents; on a tight machine run one engine at a time and keep other heavy sessions closed. A run killed by the host or agent harness (out of memory, usage limit, timeout) is not a result: record it as interrupted, close only its owned orphans, and relaunch once when memory allows or the user asks. Never report an interrupted run as passing or failing. Formatters must not rewrite files an engine is parsing. While an engine run holds a checkout, `tools/lint.sh --fix` exits 75 with `LINT_FIX_DEFERRED`, and the Claude post-edit hook skips formatting and says so; run `--fix` after the run.
 
 ## Tests requiring rendering
 

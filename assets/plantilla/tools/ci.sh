@@ -26,14 +26,17 @@ if [ "$SNAPSHOT" = 1 ]; then
 fi
 # CI_ONLY (comma list) runs a subset; validate_commit.py sets it to checks whose inputs changed.
 # CI_RESULT_FILE receives one "<check> ok|failed" line per check that ran.
-FAILED=()
+FAILED=(); DEFERRED=()
 [ -z "${CI_RESULT_FILE:-}" ] || : > "$CI_RESULT_FILE"
 run() {
   local name="$1"; shift
   case ",${CI_ONLY:-$name}," in *",$name,"*) ;; *) echo "SKIP $name (unchanged inputs)"; return 0 ;; esac
   echo "CHECK $name"
-  local outcome=ok
-  if ! "$@"; then FAILED+=("$name"); outcome=failed; fi
+  local outcome=ok rc=0
+  "$@" || rc=$?
+  # Exit 75 means the check could not run (busy machine, low memory); it is never a pass.
+  if [ "$rc" = 75 ]; then DEFERRED+=("$name"); outcome=deferred
+  elif [ "$rc" != 0 ]; then FAILED+=("$name"); outcome=failed; fi
   [ -z "${CI_RESULT_FILE:-}" ] || echo "$name $outcome" >> "$CI_RESULT_FILE"
 }
 run lint bash tools/lint.sh
@@ -44,6 +47,6 @@ if [ "$QUICK" = 0 ]; then
   run pc-smoke bash tools/pc_smoke.sh --no-export
   run linux-export bash tools/export.sh linux release
 fi
-if [ "${#FAILED[@]}" = 0 ]; then echo 'CI_LOCAL_OK'; exit 0; fi
-echo "CI_LOCAL_FAILED: ${FAILED[*]}" >&2
-exit 1
+if [ "${#FAILED[@]}" != 0 ]; then echo "CI_LOCAL_FAILED: ${FAILED[*]}" >&2; exit 1; fi
+if [ "${#DEFERRED[@]}" != 0 ]; then echo "CI_LOCAL_DEFERRED: ${DEFERRED[*]} could not run; rerun when the machine is free" >&2; exit 75; fi
+echo 'CI_LOCAL_OK'; exit 0

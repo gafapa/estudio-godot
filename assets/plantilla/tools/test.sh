@@ -25,6 +25,14 @@ godot_guard_acquire || exit 2
 trap godot_guard_release EXIT
 mkdir -p tools/out; touch tools/out/.gdignore
 LOG=tools/out/test.log
+# A run that never started (busy machine, low memory, lock timeout) is deferred, not a result.
+deferred() {
+  local reason
+  reason="$(grep -hoE 'GODOT_LOW_MEMORY[^;]*|GODOT_WAIT_TIMEOUT|LOCK_TIMEOUT[^(]*' "$1" 2>/dev/null | head -1)"
+  [ -n "$reason" ] || return 1
+  echo "TESTS_DEFERRED: $reason. Not a pass or a failure; rerun when the machine is free." >&2
+  exit 75
+}
 # Reimport unless every imported file (paths, sizes, mtimes) matches the last successful import.
 # Fresh worktrees used by the gate have no .godot directory, so they always import.
 STAMP=tools/out/import.stamp
@@ -35,6 +43,7 @@ else
   rm -f "$STAMP"
   "$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . --import > tools/out/import.log 2>&1
   RC=$?
+  [ "$RC" -eq 0 ] || deferred tools/out/import.log
   if [ "$RC" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' tools/out/import.log; then
     echo 'TESTS_FAILED: project import failed' >&2; tail -20 tools/out/import.log >&2; exit 2
   fi
@@ -43,6 +52,7 @@ fi
 "$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a "res://$TARGET" -c --ignoreHeadlessMode -rd res://tools/out/reports -rc 2 > "$LOG" 2>&1
 RC=$?
 [ "$VERBOSE" = 0 ] || cat "$LOG"
+[ "$RC" -eq 0 ] || deferred "$LOG"
 if "$PY" tools/parse_test_log.py "$LOG" "$RC"; then exit 0; fi
 tail -30 "$LOG" >&2
 exit 1

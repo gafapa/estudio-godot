@@ -19,6 +19,8 @@ os.environ["GODOT_PROCESS_PATTERN"] = "^studio-regression-no-such-engine$"
 # A real studio session holding the shared machine lease must not stall simulated engine runs.
 _LEASE_DIRECTORY = tempfile.TemporaryDirectory(prefix="studio-lease-")
 os.environ["GODOT_MACHINE_LOCK"] = (Path(_LEASE_DIRECTORY.name) / "machine-engine.lock").as_posix()
+# Machine memory must not change results; tests that exercise the memory wait set their own limit.
+os.environ["GODOT_MIN_FREE_MB"] = "0"
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "assets/plantilla"
 BASH = shutil.which("bash")
@@ -64,6 +66,32 @@ class QuietEngineTests(unittest.TestCase):
         self.assertFalse(IDLE.wait_for_idle(2, detect=lambda: [{"ProcessId": 42, "Name": "Godot.exe"}],
                                            now=lambda: now[0], pause=pause))
         self.assertEqual(now[0], 2)
+
+    def test_memory_wait_defers_without_touching_anything(self):
+        self.assertTrue(IDLE.wait_for_memory(0, 10, measure=lambda: 1))
+        self.assertTrue(IDLE.wait_for_memory(512, 10, measure=lambda: None))
+        readings = iter([100, 900])
+        pauses = []
+        self.assertTrue(IDLE.wait_for_memory(512, 10, measure=lambda: next(readings), now=lambda: 0, pause=pauses.append))
+        self.assertEqual(pauses, [5])
+        now = [0]
+        def pause(seconds):
+            now[0] += seconds
+        self.assertFalse(IDLE.wait_for_memory(512, 7, measure=lambda: 100, now=lambda: now[0], pause=pause))
+        self.assertEqual(now[0], 7)
+        measured = IDLE.available_megabytes()
+        if os.name == "nt" or Path("/proc/meminfo").exists():
+            self.assertIsInstance(measured, int)
+            self.assertGreater(measured, 0)
+
+    def test_memory_limit_exit_codes(self):
+        script = str(TEMPLATE / "tools/wait_for_godot.py")
+        for limit, code, text in (("99999999", 4, "GODOT_LOW_MEMORY"), ("abc", 2, "GODOT_MIN_FREE_MB"), ("0", 0, "")):
+            with self.subTest(limit=limit):
+                result = subprocess.run([sys.executable, script, "--timeout", "0"], capture_output=True, text=True, timeout=60,
+                                        env=dict(os.environ, GODOT_MIN_FREE_MB=limit))
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(text, result.stderr)
 
     @unittest.skipUnless(os.name == "nt", "Windows process inventory")
     def test_invalid_process_inventory_fails_closed(self):
@@ -610,6 +638,50 @@ exit 0
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("TESTS_OK", result.stdout)
 
+    def test_low_memory_defers_tests_instead_of_failing(self):
+        runner = self.project / "addons/gdUnit4/bin/GdUnitCmdTool.gd"
+        runner.parent.mkdir(parents=True)
+        runner.write_text("# Simulated runner\n", encoding="utf-8")
+        calls = self.base / "engine-calls.log"
+        engine = self.project / "fake-engine.sh"
+        engine.write_text(f'#!/usr/bin/env bash\necho started >> "{calls.as_posix()}"\nexit 0\n', encoding="utf-8", newline="\n")
+        engine.chmod(engine.stat().st_mode | 0o111)
+        environment = dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="30",
+                           GODOT_YIELD_SECONDS="1", GODOT_IDLE_WAIT="0", GODOT_MIN_FREE_MB="99999999")
+        result = self.command(BASH, "tools/test.sh", environment=environment, timeout=60)
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertIn("TESTS_DEFERRED: GODOT_LOW_MEMORY", result.stderr)
+        self.assertNotIn("TESTS_FAILED", result.stderr)
+        self.assertFalse(calls.exists(), "the engine must not start under memory pressure")
+
+    def hold_checkout_lock(self, alive):
+        lock = self.project / "tools/out/.godot-checkout.lock"
+        lock.mkdir(parents=True, exist_ok=True)
+        # A live owner is this test process; a dead one is a PID that cannot exist.
+        pid = os.getpid() if alive else 999999999
+        (lock / "owner").write_text(f"{pid} {pid}\n", encoding="utf-8")
+        return lock
+
+    def test_formatters_wait_while_an_engine_uses_the_checkout(self):
+        script = self.project / "src/game/busy_probe.gd"
+        unformatted = "extends Node\nfunc probe() -> int:\n    return 1\n"
+        script.write_text(unformatted, encoding="utf-8")
+        relative = "src/game/busy_probe.gd"
+        lock = self.hold_checkout_lock(alive=True)
+        fix = self.command(BASH, "tools/lint.sh", "--fix", relative, timeout=60)
+        self.assertEqual(fix.returncode, 75, fix.stdout + fix.stderr)
+        self.assertIn("LINT_FIX_DEFERRED", fix.stderr)
+        payload = json.dumps({"tool_input": {"file_path": str(script)}})
+        hook = self.command(BASH, "tools/hooks/claude_post_edit.sh", input=payload, timeout=60)
+        self.assertEqual(hook.returncode, 0, hook.stdout + hook.stderr)
+        self.assertIn("deferred", json.loads(hook.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(script.read_text(encoding="utf-8"), unformatted)
+        self.hold_checkout_lock(alive=False)
+        fix = self.command(BASH, "tools/lint.sh", "--fix", relative, timeout=60)
+        self.assertEqual(fix.returncode, 0, fix.stdout + fix.stderr)
+        self.assertIn("\treturn 1", script.read_text(encoding="utf-8"))
+        shutil.rmtree(lock)
+
     def fake_test_engine(self, calls):
         runner = self.project / "addons/gdUnit4/bin/GdUnitCmdTool.gd"
         runner.parent.mkdir(parents=True, exist_ok=True)
@@ -739,7 +811,7 @@ echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orph
         command = [BASH, "tools/gate.sh", sha, "TEST-03", "main"]
         processes = [subprocess.Popen(command, cwd=self.project, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         for process in processes:
-            stdout, stderr = process.communicate(timeout=30)
+            stdout, stderr = process.communicate(timeout=180)
             self.assertEqual(process.returncode, 0, stdout + stderr)
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
 

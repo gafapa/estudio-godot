@@ -26,7 +26,7 @@ TODO: Specify genre exceptions, performance budgets and known traps.
 | `bash tools/gate.sh <SHA> <ID> [base] [--fresh]` | Delivery: zone check, then lint, data and tests in an isolated worktree. A check is reused when the files it reads, the tools and the relevant environment match a pass from the last 24 h, so docs-only commits and pushes of a gated SHA skip Godot. `--fresh` reruns everything. |
 | `bash tools/integrate.sh <branch> <ID> [main] [--fresh]` | Fast-forward an approved branch; the gated SHA becomes main, so no extra CI run. |
 | `bash tools/ci.sh [--quick] [--commit SHA] [--fresh]` | Local CI; full mode adds Windows/Linux exports and PC smoke (after M2-01). |
-| `bash tools/test.sh [-v] [path]` | Nonempty GdUnit4 suite; reimports only when project files changed. |
+| `bash tools/test.sh [-v] [path]` | Nonempty GdUnit4 suite; reimports only when project files changed. Exit 75 (`TESTS_DEFERRED`) means it could not run (low memory, busy machine): rerun, never report it as a result. |
 | `bash tools/lint.sh [--fix] [files...]` | gdformat and gdlint. |
 | `bash tools/validate_data.sh [files...]` | Data schemas and duplicate IDs. |
 | `bash tools/screenshot.sh res://scene.tscn WxH\|all [--fixture f] [--frames N] [--out p]` | Real render at {{SHOT_RES}}; inspect the PNGs. |
