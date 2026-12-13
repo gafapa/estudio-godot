@@ -16,6 +16,9 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 # Engines the user has open must not change results; real guard behavior is covered with stubs.
 os.environ["GODOT_PROCESS_PATTERN"] = "^studio-regression-no-such-engine$"
+# A real studio session holding the shared machine lease must not stall simulated engine runs.
+_LEASE_DIRECTORY = tempfile.TemporaryDirectory(prefix="studio-lease-")
+os.environ["GODOT_MACHINE_LOCK"] = (Path(_LEASE_DIRECTORY.name) / "machine-engine.lock").as_posix()
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "assets/plantilla"
 BASH = shutil.which("bash")
@@ -231,6 +234,22 @@ class MetadataTests(unittest.TestCase):
                 self.assertNotIn(b"\r", path.read_bytes())
                 result = subprocess.run([BASH, "-n", str(path)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class TextFileTests(unittest.TestCase):
+    def test_text_sources_are_utf8_without_control_bytes(self):
+        # A raw NUL (e.g. a written "\0" escape that became a byte) makes Git treat docs as binary.
+        suffixes = {".md", ".gd", ".sh", ".py", ".toml", ".json", ".html", ".css", ".js", ".yml", ".cfg", ".godot", ".tscn"}
+        allowed = {9, 10, 13}
+        for path in sorted(ROOT.rglob("*")):
+            if path.suffix not in suffixes or not path.is_file():
+                continue
+            if any(part in (".git", "__pycache__", "downloads", "addons", "out") for part in path.relative_to(ROOT).parts):
+                continue
+            data = path.read_bytes()
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                data.decode("utf-8")
+                self.assertFalse([byte for byte in data if byte < 32 and byte not in allowed])
 
 
 class PatternGuideTests(unittest.TestCase):
