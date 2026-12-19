@@ -35,6 +35,12 @@ def render_profiles(template=TEMPLATE):
         metadata = yaml.safe_load(header)
         if metadata["name"] != role:
             raise ValueError(f"Role name does not match filename: {source}")
+        # Codex does not preload Claude skills: inline each preloaded skill's procedure.
+        for skill in metadata.get("skills") or []:
+            skill_path = template / ".claude/skills" / skill / "SKILL.md"
+            if not skill_path.is_file():
+                raise ValueError(f"Role {role} preloads missing skill {skill}")
+            instructions = instructions.rstrip() + "\n\n" + skill_path.read_text(encoding="utf-8").split("---", 2)[2].strip()
         model, effort = MODEL_SETTINGS[role]
         if effort not in ("medium", "low"):
             raise ValueError(f"Unsupported studio reasoning effort: {role}: {effort}")

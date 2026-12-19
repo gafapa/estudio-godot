@@ -12,7 +12,7 @@ Turn a game idea into a playable project through research, design, implementatio
 - English for all project documentation, code identifiers, comments, reports and commit messages; player-facing text follows the game's localization.
 - Preserve the user's game, constraints and decisions; installing the studio does not authorize product changes.
 - Automatic mode (default) makes reversible in-scope decisions and records them in `docs/DIRECTOR.md`; gated mode waits at creative and milestone decisions. Ask before spending, publishing or destroying user work unless already authorized.
-- Delegate only independent work with disjoint file ownership. Without delegation, work sequentially and say review was not independent.
+- Author in the main session with the role skills; delegate to subagents for independent review, parallel research or large independent tickets with disjoint file ownership. Without a reviewer subagent, say review was not independent.
 - Reuse before building: Godot built-ins, then maintained addons that meet the criteria in the [patterns guide](assets/plantilla/docs/guides/gdscript-patterns.md). Permissive code, CC0 or original assets, OFL fonts unless the user decides otherwise; record sources in `assets/LICENSES.md`.
 - Run Godot only through the project's `tools/*.sh` wrappers (headless, bounded, one machine lease with parallel test shards inside it, verified closure). Never leave engines running or touch the user's editors. Details: [quiet Godot testing](assets/plantilla/docs/guides/quiet-godot-tests.md).
 
@@ -49,7 +49,7 @@ python <skill>/scripts/instalar.py --config config.json --destination <project> 
 
 The installer preserves existing files and hooks; review `PRESERVED` entries and merge by hand. If another hook path is configured, chain `tools/hooks/pre-push` from it. Install requirements (`python -m pip install -r tools/requirements.txt`) and vendor a compatible GdUnit4 in the committed project when authorized; the installer downloads nothing.
 
-Replace every `TODO` marker. Set genre architecture from [references/arquitectura.md](references/arquitectura.md). The template ships seven roles (architect, designer, engineer, technical artist, reviewer, researcher, playtester) defined in `docs/AGENTES.md`; remove irrelevant ones and add a specialist only for repeated needs. After editing roles in the skill source, run `python <skill>/scripts/generate_codex_agents.py` and its `--check` mode. Codex uses `AGENTS.md` and `.codex/agents/*.toml` ([model routing](assets/plantilla/docs/guides/codex-models.md)); Claude Code uses `.claude/agents/`. Do not imply Claude hooks or skills run in Codex.
+Replace every `TODO` marker. Set genre architecture from [references/arquitectura.md](references/arquitectura.md). The template ships seven roles defined in `docs/AGENTES.md`. The four authoring roles are skills the Producer works with directly (`contratos`, `diseno`, `implementar`, `arte`), with thin subagents that preload them for rare parallel delegation; reviewer, researcher and playtester are subagents because they need isolation. Remove irrelevant roles and add a specialist only for repeated needs. After editing roles in the skill source, run `python <skill>/scripts/generate_codex_agents.py` and its `--check` mode. Codex uses `AGENTS.md` and `.codex/agents/*.toml` ([model routing](assets/plantilla/docs/guides/codex-models.md)); Claude Code uses `.claude/agents/`. Do not imply Claude hooks or skills run in Codex.
 
 ## 5. Verify
 
@@ -62,7 +62,7 @@ Neither proves exports or devices. Fix failures before relying on the gates.
 
 ## 6. Produce
 
-Read [references/bucle.md](references/bucle.md). The installed `docs/AGENTES.md` holds the risk and review matrix; project skills `investigar`, `spec`, `sprint`, `playtest` and `hito` run each stage. M0 has two parallel tickets (typed core, launcher and captures); telemetry, bot and exports wait in `docs/backlog/later.md` until a milestone needs them.
+Read [references/bucle.md](references/bucle.md). The installed `docs/AGENTES.md` holds the risk and review matrix; project skills `investigar`, `spec`, `sprint`, `playtest` and `hito` run each stage, and the role skills carry the authoring standards. M0 has two parallel tickets (typed core, launcher and captures); telemetry, bot and exports wait in `docs/backlog/later.md` until a milestone needs them.
 
 Delivery loop: focused `tools/dev_check.sh` while coding, `tools/gate.sh` on the rebased commit, independent review, `tools/integrate.sh` fast-forward. Main always equals a gated SHA, so integration needs no extra CI run. The gate caches lint, data and tests by the committed files each reads, lints only files not already passed, and runs tests changed-first then in parallel shards, so a failing ticket returns in minutes. Continue ready work within scope through M4, keep the Director inbox current and report what to play. Prepare M5 artifacts locally; publishing needs authorization. Persist ticket state, branches, SHAs, evidence and next action; the SessionStart hook reminds, it does not schedule.
 

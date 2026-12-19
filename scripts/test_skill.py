@@ -212,6 +212,27 @@ class CodexProfileTests(unittest.TestCase):
                 self.assertNotIn("tools", profile)
                 self.assertNotIn("sandbox_mode", profile)
 
+    def test_authoring_roles_are_skills_and_isolation_roles_stay_subagents(self):
+        import yaml
+        authoring = {"arquitecto": "contratos", "disenador-juego": "diseno", "ingeniero": "implementar", "artista-tecnico": "arte"}
+        profiles = CODEX.render_profiles()
+        for path in (TEMPLATE / ".claude/agents").glob("*.md"):
+            with self.subTest(role=path.stem):
+                metadata = yaml.safe_load(path.read_text(encoding="utf-8").split("---", 2)[1])
+                skills = metadata.get("skills") or []
+                self.assertEqual(skills, [authoring[path.stem]] if path.stem in authoring else [])
+                for skill in skills:
+                    body = (TEMPLATE / ".claude/skills" / skill / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2].strip()
+                    self.assertIn("## Delivery", body)
+                    self.assertIn(json.dumps(body)[1:-1], profiles[path.stem], "Codex profiles must inline the role skill")
+
+    def test_missing_preloaded_skill_is_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="studio-missing-skill-") as temporary:
+            template = Path(temporary)
+            shutil.copytree(TEMPLATE / ".claude/agents", template / ".claude/agents")
+            with self.assertRaises(ValueError):
+                CODEX.render_profiles(template)
+
     def test_unassigned_role_is_rejected(self):
         with tempfile.TemporaryDirectory(prefix="studio-unassigned-role-") as temporary:
             template = Path(temporary)

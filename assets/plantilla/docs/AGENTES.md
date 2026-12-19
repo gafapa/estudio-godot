@@ -4,20 +4,24 @@ The Producer's reference for ownership, risk, review and tickets. Subagents rece
 
 ## Roles
 
-| Role | Model (Claude) | Owns |
+Authoring roles are skills the Producer loads and works with in its own context; a subagent starts from zero, rereads what the session already knows and returns a lossy summary, at several times the tokens. Subagents are kept where isolation is the point: independent review, parallel research and noisy playtest output.
+
+| Role | Default | Owns |
 |---|---|---|
 | Producer (main session) | session model | Vision, plan, backlog, Director inbox, shared files, integration |
-| arquitecto | opus | docs/contracts/, src/game/contracts/, tests/fixtures/, contract tests, docs/adr/ |
-| disenador-juego | sonnet | docs/design/, data/content/, data/balance/, tools/balance/, assigned translations |
-| ingeniero | sonnet | src/sim/, src/game/ (not contracts), src/ui/, tools/, addons/, export_presets.cfg, their tests |
-| artista-tecnico | sonnet | src/world/, shaders/, visual assets, src/audio/, assets/audio/, bus layout, their tests |
-| revisor | sonnet | Review reports; adversarial tests on qa/<ID> when assigned; no production edits |
-| investigador-juegos | haiku | docs/referencias/ |
-| playtester | haiku | docs/playtests/, bot session outputs |
+| Architect (`arquitecto`) | skill `contratos` (subagent, opus) | docs/contracts/, src/game/contracts/, tests/fixtures/, contract tests, docs/adr/ |
+| Designer (`disenador-juego`) | skill `diseno` (subagent, sonnet) | docs/design/, data/content/, data/balance/, tools/balance/, assigned translations |
+| Engineer (`ingeniero`) | skill `implementar` (subagent, sonnet) | src/sim/, src/game/ (not contracts), src/ui/, tools/, addons/, export_presets.cfg, their tests |
+| Technical artist (`artista-tecnico`) | skill `arte` (subagent, sonnet) | src/world/, shaders/, visual assets, src/audio/, assets/audio/, bus layout, their tests |
+| revisor | subagent, sonnet | Review reports; adversarial tests on qa/<ID> when assigned; no production edits |
+| investigador-juegos | subagent, haiku | docs/referencias/ |
+| playtester | subagent, haiku | docs/playtests/, bot session outputs |
 
-Codex routing is in [codex-models.md](guides/codex-models.md). For high-risk tickets, launch the author and the reviewer with the strongest available model (Claude: `model: opus` override) when the host supports overrides. Add a specialist role (sound, UI, release) only when the project needs that expertise repeatedly; keep ownership disjoint and regenerate Codex profiles.
+Delegate an authoring ticket to its subagent (which preloads the same skill) only when it is large, independent of the session's current work and can run in parallel without queueing for the engine behind other gates; otherwise the Producer does it with the skill, one ticket at a time.
 
-A ticket's Allowed paths narrow role ownership. Shared files (licenses, translations, project settings) need explicit assignment or are edited by the Producer during integration. Never run two tickets with overlapping patterns at once.
+Codex routing is in [codex-models.md](guides/codex-models.md). For high-risk tickets, use the strongest available model for the author and the reviewer (Claude: `model: opus` override) when the host supports overrides. Add a specialist role (sound, UI, release) only when the project needs that expertise repeatedly; keep ownership disjoint and regenerate Codex profiles.
+
+A ticket's Allowed paths narrow role ownership. Shared files (licenses, translations, project settings) need explicit assignment or are edited by the Producer during integration. Never run two tickets with overlapping patterns at once. When the Producer authors a ticket, the review is still done by a `revisor` subagent that never sees the author's reasoning.
 
 ## Risk
 

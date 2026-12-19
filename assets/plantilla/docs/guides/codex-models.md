@@ -14,7 +14,7 @@ Routing defaults, not benchmark results. Identifiers were checked against offici
 
 Sol handles contracts, design, implementation and independent review. Luna handles bounded research and scripted playtests. Use only Sol and Luna at medium or low effort unless the Director decides otherwise; for a hard ticket, narrow it before raising effort.
 
-Codex agents are `.codex/agents/*.toml` with `name`, `description`, `developer_instructions`, `model` and `model_reasoning_effort`. Claude's `model:` values in `.claude/agents/` do not configure Codex. In the skill source, edit roles in `assets/plantilla/.claude/agents/` and routing in `scripts/generate_codex_agents.py`, then run the generator and its `--check` mode. The installer preserves existing project files, so merge role changes into installed projects by hand.
+Codex agents are `.codex/agents/*.toml` with `name`, `description`, `developer_instructions`, `model` and `model_reasoning_effort`. Claude's `model:` values in `.claude/agents/` do not configure Codex. In the skill source, edit roles in `assets/plantilla/.claude/agents/` and the role skills they preload (`skills:`, inlined into the profile), and routing in `scripts/generate_codex_agents.py`, then run the generator and its `--check` mode. The installer preserves existing project files, so merge role changes into installed projects by hand.
 
 Check the selected model in the real client before relying on routing; if it is unavailable, say so and use an explicitly chosen alternative.
 

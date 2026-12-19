@@ -8,8 +8,8 @@ TODO: Add concrete pillars and genre constraints from docs/VISION.md.
 
 - English for all documentation, code identifiers, comments, reports and commit messages. Player-facing text uses translation keys.
 - Mode: **{{MODE}}**. Automatic: make reversible in-scope decisions and record them in docs/DIRECTOR.md. Gated: wait for the Director at creative and milestone decisions. Ask before spending, publishing or destroying user work unless already authorized; inspect remotes before pushing.
-- The main session is the Producer. docs/AGENTES.md holds roles, risk, review and ticket rules; read it when planning or delegating. Subagents get their ticket and profile; they do not need AGENTES.md.
-- Without delegation, work sequentially and state that review was not independent.
+- The main session is the Producer and authors tickets itself with the role skills (`implementar`, `arte`, `diseno`, `contratos`). docs/AGENTES.md holds roles, risk, review and ticket rules; read it when planning or delegating. Subagents (reviewer, researcher, playtester, occasional parallel authors) get their ticket and profile; they do not need AGENTES.md.
+- Review is always by a `revisor` subagent that never sees the author's reasoning; without one, state that review was not independent.
 - Run Godot only through `tools/*.sh`. The wrappers run it headless and bounded under one machine lease (only `tools/test.sh` runs parallel shards inside it) and close it afterwards. Never leave an engine running or touch the user's editors.
 
 ## Code standards
