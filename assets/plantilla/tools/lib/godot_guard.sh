@@ -89,6 +89,16 @@ godot_guard_checkout_busy() {
   owner="$(cat "$top/tools/out/.godot-checkout.lock/owner" 2>/dev/null)" || return 1
   [ -n "$owner" ] && _gg_owner_alive "$owner"
 }
+# Machine-wide engine lease shared by every checkout of every studio project.
+godot_guard_machine_lock() {
+  local path="${GODOT_MACHINE_LOCK:-${TEMP:-${TMPDIR:-/tmp}}/godot-studio-machine-engine.lock}"
+  cygpath -u "$path" 2>/dev/null || echo "$path"
+}
+# True when a live parent (tools/test.sh running parallel shards) holds the lease for this group.
+godot_guard_machine_grouped() {
+  local lock="$1"
+  [ -n "${GODOT_MACHINE_GROUP:-}" ] && [ "$(cat "$lock/owner" 2>/dev/null)" = "$GODOT_MACHINE_GROUP" ] && _gg_owner_alive "$GODOT_MACHINE_GROUP"
+}
 godot_guard_mutex() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 2
   _GG_ME="${_GG_ME:-$$ $(_gg_winpid $$)}"

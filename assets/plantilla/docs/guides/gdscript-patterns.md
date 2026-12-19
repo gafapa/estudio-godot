@@ -223,7 +223,7 @@ func test_same_seed_and_stream_repeat() -> void:
 		assert_int(first.roll_int(0, 100)).is_equal(second.roll_int(0, 100))
 ```
 
-Name tests after the behavior they prove. Cover the rejection path, boundaries (zero, maximum, empty) and determinism, not just the happy path.
+Suites run in parallel engines in any order: never depend on another suite's state, and write files only under `user://` or a unique temporary path. Keep each suite fast; `tools/test.sh` prints the slowest files. Name tests after the behavior they prove. Cover the rejection path, boundaries (zero, maximum, empty) and determinism, not just the happy path.
 
 ## Traps
 

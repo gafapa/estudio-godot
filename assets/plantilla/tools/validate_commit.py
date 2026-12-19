@@ -108,6 +108,14 @@ def main():
         results = run_directory / "checks.txt"
         run_environment = dict(environment, CI_RESULT_FILE=str(results))
         run_environment.pop("CI_ONLY", None)
+        # Lint passes are per file, so snapshots share them unless --fresh asks for a full rerun.
+        run_environment["LINT_CACHE_DIR"] = "off" if args.fresh else str(cache_directory / "lint-files")
+        # Test durations balance parallel shards; the ticket's changed files run their tests first.
+        run_environment["TEST_TIMINGS_FILE"] = str(cache_directory / "test-timings.json")
+        if args.ticket:
+            changed = run_directory / "changed.txt"
+            changed.write_text(git(root, "diff", "--name-only", f"{base}..{commit}") + "\n", encoding="utf-8")
+            run_environment["TEST_FIRST_PATHS"] = str(changed)
         if quick:
             # Older ci.sh versions ignore CI_ONLY and run everything, which is still correct.
             run_environment["CI_ONLY"] = ",".join(pending)
@@ -128,62 +136,6 @@ def main():
         status = "OK" if returncode == 0 else "DEFERRED" if returncode == 75 else "FAILED"
         print(f"{label}_{status} commit={commit} cached=false evidence={log}", flush=True)
         return returncode
-        git_binary = Path(shutil.which("git") or "git")
-        bash = shutil.which("bash")
-        if not bash and os.name == "nt":
-            candidate = git_binary.resolve().parent.parent / "bin/bash.exe"
-            if candidate.is_file():
-                bash = str(candidate)
-        if not bash:
-            raise RuntimeError("Bash is required (Git Bash on Windows)")
-        output_root = root / "tools/out/validation"
-        output_root.mkdir(parents=True, exist_ok=True)
-        output_root = output_root.resolve()
-        if not output_root.is_relative_to(root):
-            raise RuntimeError("Validation output must stay inside the project")
-        environment = dict(os.environ)
-        # Lock inheritance applies only within the same checkout, never to this snapshot.
-        environment.pop("GODOT_LOCK_HELD", None)
-        environment.pop("GODOT_LOCK_CHECKOUT", None)
-        quick = bool(args.quick or args.ticket)
-        # External submodules and symlink targets are not fully identified by the SHA.
-        external = any(line.startswith(("160000 ", "120000 ")) for line in
-                       git(root, "ls-tree", "-r", commit).splitlines())
-        key = fingerprint(root, commit, bash, environment) if quick and not external else None
-        cache_directory = output_root / "cache"
-        label = "GATE" if args.ticket else "COMMIT_CI"
-        receipt = load_receipt(cache_directory, key) if key and not args.fresh else None
-        if receipt:
-            cache_hit = True
-            returncode = 0
-            print(f"{label}_OK commit={commit} cached=true evidence={receipt['log']}", flush=True)
-            return 0
-        if key:
-            # A fresh attempt supersedes older evidence, including when it fails.
-            (cache_directory / f"{key}.json").unlink(missing_ok=True)
-        run_directory = Path(tempfile.mkdtemp(prefix=f"{commit[:12]}-", dir=output_root))
-        worktree = run_directory / "snapshot"
-        git(root, "worktree", "add", "--detach", str(worktree), commit)
-        added = True
-        command = [bash, "tools/ci.sh", "--snapshot"]
-        if quick:
-            command.append("--quick")
-        log = run_directory / "ci.log"
-        with log.open("w", encoding="utf-8") as stream:
-            result = subprocess.run(command, cwd=worktree, env=environment, stdout=stream, stderr=subprocess.STDOUT)
-        print(log.read_text(encoding="utf-8", errors="replace")[-12000:], end="", flush=True)
-        returncode = result.returncode
-        if returncode != 0 and key:
-            (cache_directory / f"{key}.json").unlink(missing_ok=True)
-        if returncode == 0 and key:
-            # Tool/environment changes during the run invalidate reuse.
-            if fingerprint(root, commit, bash, environment) == key:
-                try:
-                    save_receipt(cache_directory, key, commit, log)
-                except (OSError, ValueError) as error:
-                    print(f"WARNING: Could not cache validation: {error}", file=sys.stderr)
-        print(f"{label}_{'OK' if result.returncode == 0 else 'FAILED'} commit={commit} cached=false evidence={log}", flush=True)
-        return result.returncode
     except (OSError, RuntimeError) as error:
         returncode = 2
         print(f"VALIDATION_FAILED: {error}", file=sys.stderr)

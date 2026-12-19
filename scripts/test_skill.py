@@ -712,6 +712,64 @@ echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orph
         self.assertNotIn("IMPORT_SKIPPED", self.command(BASH, "tools/test.sh", environment={**environment, "GODOT_FORCE_IMPORT": "1"}, timeout=60).stdout)
         self.assertEqual(len(calls.read_text().splitlines()), 4)
 
+    def sharded_project(self, calls, fail_on=""):
+        runner = self.project / "addons/gdUnit4/bin/GdUnitCmdTool.gd"
+        runner.parent.mkdir(parents=True, exist_ok=True)
+        runner.write_text("# Simulated runner\n", encoding="utf-8")
+        for index in range(9):
+            path = self.project / f"tests/unit/game/test_part{index}.gd"
+            path.write_text("extends Node\n", encoding="utf-8")
+        engine = self.project / "fake-engine.sh"
+        engine.write_text(f'''#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = --import ]; then mkdir -p .godot; exit 0; fi
+done
+files=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = -a ]; then files="$files ${{2#res://}}"; shift; fi
+  shift
+done
+echo "start $(date +%s%N) home=$APPDATA files=$files" >> "{calls.as_posix()}"
+sleep 2
+echo "end $(date +%s%N)" >> "{calls.as_posix()}"
+case "$files" in *"{fail_on}"*) [ -n "{fail_on}" ] && {{ echo 'Overall Summary: 2 test cases | 0 errors | 1 failures | 0 skipped | 0 orphans'; exit 100; }} ;; esac
+echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orphans'
+''', encoding="utf-8", newline="\n")
+        engine.chmod(engine.stat().st_mode | 0o111)
+        changed = self.base / "changed.txt"
+        changed.write_text("src/game/part4.gd\nREADME.md\n", encoding="utf-8")
+        return dict(os.environ, GODOT=str(engine), GODOT_ALLOW_EDITOR="1", TEST_TIMEOUT="60", GODOT_YIELD_SECONDS="1",
+                    GODOT_TEST_SHARDS="3", TEST_FIRST_PATHS=str(changed))
+
+    def test_directory_tests_run_changed_first_then_parallel_isolated_shards(self):
+        calls = self.base / "shards.log"
+        environment = self.sharded_project(calls)
+        result = self.command(BASH, "tools/test.sh", "tests", environment=environment, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("TESTS_FIRST: 1 changed or related", result.stdout)
+        self.assertIn("TESTS_SHARDS: 9 test files in 3 parallel engines", result.stdout)
+        self.assertIn("TESTS_OK: 8 test cases", result.stdout)
+        lines = calls.read_text().splitlines()
+        starts = [line.split() for line in lines if line.startswith("start")]
+        ends = sorted(int(line.split()[1]) for line in lines if line.startswith("end"))
+        self.assertEqual(starts[0][4:], ["tests/unit/game/test_part4.gd"])
+        covered = sorted(name for row in starts[1:] for name in row[4:])
+        expected = sorted(["tests/unit/game/test_harness_smoke.gd"] + [f"tests/unit/game/test_part{i}.gd" for i in range(9) if i != 4])
+        self.assertEqual(covered, expected)
+        self.assertEqual(len(starts), 4)
+        self.assertEqual(len({row[2] for row in starts}), 4, "every engine run needs its own user data directory")
+        shard_starts = [int(row[1]) for row in starts[1:]]
+        self.assertGreater(min(shard_starts), ends[0], "changed tests finish before the shards start")
+        self.assertLess(max(shard_starts), min(ends[1:]), "shards must overlap in time")
+
+    def test_failing_changed_tests_stop_before_the_full_suite(self):
+        calls = self.base / "shards.log"
+        environment = self.sharded_project(calls, fail_on="test_part4.gd")
+        result = self.command(BASH, "tools/test.sh", "tests", environment=environment, timeout=180)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("TESTS_STOPPED_EARLY", result.stderr)
+        self.assertEqual(sum(line.startswith("start") for line in calls.read_text().splitlines()), 1)
+
     def test_dev_check_lints_only_changed_gdscript(self):
         self.commit("baseline")
         calls = self.base / "lint.log"
@@ -726,6 +784,34 @@ echo 'Overall Summary: 2 test cases | 0 errors | 0 failures | 0 skipped | 0 orph
         result = self.command(BASH, "tools/dev_check.sh", "tests")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(calls.read_text().split(), ["src/game/changed.gd", "src/game/untracked.gd"])
+
+    def test_lint_skips_files_that_already_passed_unchanged(self):
+        cache = self.base / "lint-cache"
+        environment = {**os.environ, "LINT_CACHE_DIR": str(cache)}
+        def lint(extra=None):
+            result = self.command(BASH, "tools/lint.sh", environment={**environment, **(extra or {})}, timeout=120)
+            return result.returncode, result.stdout + result.stderr
+        code, output = lint()
+        self.assertEqual(code, 0, output)
+        self.assertIn("0 unchanged", output)
+        code, output = lint()
+        self.assertEqual(code, 0, output)
+        self.assertIn("all unchanged since a pass", output)
+        probe = self.project / "src/game/cache_probe.gd"
+        probe.write_text("extends Node\n", encoding="utf-8", newline="\n")
+        code, output = lint()
+        self.assertEqual(code, 0, output)
+        self.assertIn("lint OK (1 checked,", output)
+        probe.write_text("extends Node\nvar Bad_Name := 1\n", encoding="utf-8", newline="\n")
+        code, output = lint()
+        self.assertEqual(code, 1, output)
+        self.assertIn("lint FAILED", output)
+        code, output = lint()
+        self.assertEqual(code, 1, "A failing file must never be cached\n" + output)
+        probe.unlink()
+        code, output = lint({"LINT_CACHE_DIR": "off"})
+        self.assertEqual(code, 0, output)
+        self.assertIn(" 0 unchanged", output)
 
     def test_gate_forwards_fresh_and_rejects_unknown_options(self):
         self.stub_ci()

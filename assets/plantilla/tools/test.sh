@@ -20,6 +20,8 @@ fi
 [ -f addons/gdUnit4/bin/GdUnitCmdTool.gd ] || { echo 'Missing GdUnit4 runner' >&2; exit 2; }
 PY="${PYTHON:-python}"; command -v "$PY" >/dev/null 2>&1 || PY=python3
 GODOT_REAL="${GODOT:-godot}"; export GODOT_REAL
+# The guard's per-engine limit (120 s by default) must not cut a suite shorter than TEST_TIMEOUT.
+export GODOT_RUN_TIMEOUT="${GODOT_RUN_TIMEOUT:-${TEST_TIMEOUT:-600}}"
 . tools/lib/godot_guard.sh
 godot_guard_acquire || exit 2
 trap godot_guard_release EXIT
@@ -48,6 +50,23 @@ else
     echo 'TESTS_FAILED: project import failed' >&2; tail -20 tools/out/import.log >&2; exit 2
   fi
   "$PY" tools/import_stamp.py . > "$STAMP" 2>/dev/null || rm -f "$STAMP"
+fi
+if [ -d "$TARGET" ]; then
+  # Directories run as parallel shards (changed tests first) under one machine lease held here.
+  _GG_ME="${_GG_ME:-$$ $(_gg_winpid $$)}"
+  LEASE="$(godot_guard_machine_lock)"
+  trap '_gg_release_owned "$LEASE"; godot_guard_release' EXIT
+  if ! { _gg_wait "$LEASE" && "$PY" tools/wait_for_godot.py --timeout "${GODOT_IDLE_WAIT:-30}"; } > tools/out/test-lease.log 2>&1; then
+    _gg_release_owned "$LEASE"
+    cat tools/out/test-lease.log >&2
+    deferred tools/out/test-lease.log
+    echo 'TESTS_FAILED: could not take the engine lease' >&2; exit 2
+  fi
+  GODOT_MACHINE_GROUP="$_GG_ME" "$PY" tools/test_shards.py "$TARGET" --timeout "${TEST_TIMEOUT:-600}"
+  RC=$?
+  [ "$VERBOSE" = 0 ] || cat "$LOG"
+  [ "$RC" -eq 0 ] || [ "$RC" -eq 75 ] || tail -30 "$LOG" >&2
+  exit "$RC"
 fi
 "$PY" tools/run_bounded.py "${TEST_TIMEOUT:-600}" tools/godot_guarded.sh --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a "res://$TARGET" -c --ignoreHeadlessMode -rd res://tools/out/reports -rc 2 > "$LOG" 2>&1
 RC=$?

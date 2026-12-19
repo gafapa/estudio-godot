@@ -10,7 +10,7 @@ TODO: Add concrete pillars and genre constraints from docs/VISION.md.
 - Mode: **{{MODE}}**. Automatic: make reversible in-scope decisions and record them in docs/DIRECTOR.md. Gated: wait for the Director at creative and milestone decisions. Ask before spending, publishing or destroying user work unless already authorized; inspect remotes before pushing.
 - The main session is the Producer. docs/AGENTES.md holds roles, risk, review and ticket rules; read it when planning or delegating. Subagents get their ticket and profile; they do not need AGENTES.md.
 - Without delegation, work sequentially and state that review was not independent.
-- Run Godot only through `tools/*.sh`. The wrappers run it headless, bounded, one engine at a time, and close it afterwards. Never leave an engine running or touch the user's editors.
+- Run Godot only through `tools/*.sh`. The wrappers run it headless and bounded under one machine lease (only `tools/test.sh` runs parallel shards inside it) and close it afterwards. Never leave an engine running or touch the user's editors.
 
 ## Code standards
 
@@ -26,8 +26,8 @@ TODO: Specify genre exceptions, performance budgets and known traps.
 | `bash tools/gate.sh <SHA> <ID> [base] [--fresh]` | Delivery: zone check, then lint, data and tests in an isolated worktree. A check is reused when the files it reads, the tools and the relevant environment match a pass from the last 24 h, so docs-only commits and pushes of a gated SHA skip Godot. `--fresh` reruns everything. |
 | `bash tools/integrate.sh <branch> <ID> [main] [--fresh]` | Fast-forward an approved branch; the gated SHA becomes main, so no extra CI run. |
 | `bash tools/ci.sh [--quick] [--commit SHA] [--fresh]` | Local CI; full mode adds Windows/Linux exports and PC smoke (after M2-01). |
-| `bash tools/test.sh [-v] [path]` | Nonempty GdUnit4 suite; reimports only when project files changed. Exit 75 (`TESTS_DEFERRED`) means it could not run (low memory, busy machine): rerun, never report it as a result. |
-| `bash tools/lint.sh [--fix] [files...]` | gdformat and gdlint. |
+| `bash tools/test.sh [-v] [path]` | Nonempty GdUnit4 suite; reimports only when project files changed. A directory runs changed tests first (stopping on failure), then parallel shards (`GODOT_TEST_SHARDS`, default auto). Tests must be order-independent and write only to `user://`. Exit 75 (`TESTS_DEFERRED`) means it could not run (low memory, busy machine): rerun, never report it as a result. |
+| `bash tools/lint.sh [--fix] [files...]` | gdformat and gdlint; skips files that already passed with the same bytes, tools and config (`LINT_CACHE_DIR=off` checks all). |
 | `bash tools/validate_data.sh [files...]` | Data schemas and duplicate IDs. |
 | `bash tools/screenshot.sh res://scene.tscn WxH\|all [--fixture f] [--frames N] [--out p]` | Real render at {{SHOT_RES}}; inspect the PNGs. |
 | `bash tools/export.sh windows\|linux\|android [debug\|release]` | Local build, never published. |

@@ -17,7 +17,9 @@ def stamp(root):
         if (Path(directory) / ".gdignore").exists() and Path(directory) != root:
             subdirectories[:] = []
             continue
-        subdirectories[:] = sorted(name for name in subdirectories if not name.startswith("."))
+        # Python bytecode caches are not Godot resources.
+        subdirectories[:] = sorted(name for name in subdirectories
+                                   if not name.startswith(".") and name != "__pycache__")
         for name in sorted(files):
             if name.startswith("."):
                 continue

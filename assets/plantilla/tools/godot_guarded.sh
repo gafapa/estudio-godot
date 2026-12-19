@@ -39,12 +39,19 @@ trap cleanup EXIT
 trap 'echo "godot_guarded: interrupted" >&2; exit 143' INT TERM HUP
 godot_guard_acquire || exit 2
 _GG_ME="$$ $(_gg_winpid $$)"
-MACHINE_LOCK="${GODOT_MACHINE_LOCK:-${TEMP:-${TMPDIR:-/tmp}}/godot-studio-machine-engine.lock}"
-MACHINE_LOCK="$(cygpath -u "$MACHINE_LOCK" 2>/dev/null || echo "$MACHINE_LOCK")"
-_gg_wait "$MACHINE_LOCK" || exit 2
-"$PY" "$HERE/wait_for_godot.py" --timeout "${GODOT_IDLE_WAIT:-30}" || exit $?
+MACHINE_LOCK="$(godot_guard_machine_lock)"
+SUFFIX="${GODOT_HOME_SUFFIX:-}"
+[[ "$SUFFIX" =~ ^[A-Za-z0-9_-]*$ ]] || { echo 'GODOT_HOME_SUFFIX may contain only letters, digits, - and _' >&2; exit 2; }
+if godot_guard_machine_grouped "$MACHINE_LOCK"; then
+  # A parallel test shard: the parent holds the lease and already waited for idleness and memory.
+  :
+else
+  _gg_wait "$MACHINE_LOCK" || exit 2
+  "$PY" "$HERE/wait_for_godot.py" --timeout "${GODOT_IDLE_WAIT:-30}" || exit $?
+fi
 if [ -z "${GODOT_SHARED_DATA:-}" ] && [ -n "$_GG_TOP" ]; then
-  GH="$_GG_TOP/tools/out/godot-home"
+  # Each parallel shard gets its own user data directory.
+  GH="$_GG_TOP/tools/out/godot-home$SUFFIX"
   mkdir -p "$GH/appdata" "$GH/local" "$GH/xdg/data" "$GH/xdg/config" "$GH/xdg/cache"
   APPDATA="$(cygpath -w "$GH/appdata" 2>/dev/null || echo "$GH/appdata")"
   LOCALAPPDATA="$(cygpath -w "$GH/local" 2>/dev/null || echo "$GH/local")"

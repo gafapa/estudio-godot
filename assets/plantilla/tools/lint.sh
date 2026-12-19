@@ -41,6 +41,23 @@ if [ "${#FILES[@]}" -eq 0 ]; then
 fi
 if [ "${#FILES[@]}" -eq 0 ]; then echo "lint: no GDScript files"; exit 0; fi
 
+# Check mode skips files that already passed with the same bytes, tools and config.
+# LINT_CACHE_DIR=off disables the cache; gate worktrees share one directory.
+CACHE="${LINT_CACHE_DIR:-tools/out/lint-cache}"
+TOTAL="${#FILES[@]}"
+export LINT_TOOL_ID="$GDLINT|$GDFORMAT"
+if [ "$FIX" = 0 ] && [ "$CACHE" != off ]; then
+  # A cache failure must never turn into a pass: then every file is checked.
+  if LIST="$("$PY" tools/lint_cache.py pending "$CACHE" "${FILES[@]}")"; then
+    PENDING=()
+    while IFS= read -r f; do [ -n "$f" ] && PENDING+=("$f"); done < <(printf '%s\n' "$LIST" | tr -d '\r')
+    FILES=("${PENDING[@]+"${PENDING[@]}"}")
+  else
+    echo "lint: cache unavailable, checking every file" >&2
+  fi
+  if [ "${#FILES[@]}" -eq 0 ]; then echo "lint OK ($TOTAL files, all unchanged since a pass)"; exit 0; fi
+fi
+
 RC=0
 if [ "$FIX" = 1 ]; then
   . tools/lib/godot_guard.sh
@@ -59,5 +76,10 @@ if ! OUT="$("$GDLINT" "${FILES[@]}" 2>&1)"; then
   echo "$OUT" | head -60
   RC=1
 fi
-if [ "$RC" = 0 ]; then echo "lint OK (${#FILES[@]} files)"; else echo "lint FAILED"; fi
+if [ "$RC" = 0 ]; then
+  [ "$FIX" = 1 ] || [ "$CACHE" = off ] || "$PY" tools/lint_cache.py record "$CACHE" "${FILES[@]}" || true
+  echo "lint OK (${#FILES[@]} checked, $((TOTAL - ${#FILES[@]})) unchanged)"
+else
+  echo "lint FAILED"
+fi
 exit "$RC"
