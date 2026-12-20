@@ -242,3 +242,6 @@ Suites run in parallel engines in any order: never depend on another suite's sta
 - Godot 4.4+ writes a `.uid` file next to each new script. Commit it with the script, or other checkouts and the gate see untracked churn.
 - A JSON round trip can move a float by one ulp. Compare reloaded saves with a small tolerance, or compare both sides after the same round trip, never raw float equality.
 - When a refactor moves or renames a function, search every caller (`grep -rn "name("`) before committing. A missed caller is a parse error that fails every script depending on that file.
+- `String.hash()` is djb2: ids that differ by one give hashes that differ linearly, so two traits derived from the same hash correlate (neighbours sound and behave alike). For per-entity variety, seed a `RandomNumberGenerator` with the hash and draw each trait with `randf()`.
+- gdlint enforces class order (signals, then consts, then vars) and cannot parse a one-line lambda containing `if`; put new members in their section and use a named method instead.
+- When inserting code above an existing function, keep its `##` doc comment attached to it; new code dropped between the comment and the `func` silently re-assigns the documentation.
