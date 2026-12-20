@@ -37,7 +37,7 @@ The installer preserves existing files and hooks. Personalize the generated proj
 - Codex uses only `gpt-6.1-sol` and `gpt-6-luna`, with `medium` or `low` reasoning. See [model routing](assets/plantilla/docs/guides/codex-models.md).
 - Prototype and milestone planning, reference research, scoped ownership and sequential integration.
 - Immutable lint, data and nonempty test gates; independent behavior review and critical-system checks.
-- Fast delivery: lint of changed files while coding, import skipped when nothing changed, lint, data and tests each reused when the files they read are unchanged (documentation commits and pushes of a gated commit skip the engine), and fast-forward integration so the integrated commit is the gated one.
+- Fast delivery: batch mode for slow gates (several tickets, one integration branch, one gate), lint of changed files while coding, import skipped when nothing changed, lint, data and tests each reused when the files they read are unchanged (documentation commits and pushes of a gated commit skip the engine), and fast-forward integration so the integrated commit is the gated one.
 - Reuse before building: Godot built-ins first, then maintained, permissively licensed addons pinned under `addons/` and recorded in `assets/LICENSES.md`; custom code for the core mechanic or unmet needs.
 - Enforced code quality: typed GDScript with unsafe access as errors, auto-formatting hook, strict gdlint limits and a [GDScript patterns guide](assets/plantilla/docs/guides/gdscript-patterns.md).
 - [Quiet engine testing](assets/plantilla/docs/guides/quiet-godot-tests.md): headless by default, verified owned-process closure, bounded runs and five-second lease-free gaps. Other applications' engines are left untouched.
@@ -47,7 +47,7 @@ The main session is the Producer; the user is the Director. Actual delegation, m
 
 ## Validation
 
-On 2026-11-08, 57 local regression checks passed. On 2026-11-07 a real Godot 4.7.2 headless fixture ran the harness and the GDScript patterns guide with typed warnings as errors ([record](docs/validation-2026-11-07.md)). Earlier engine evidence is in the [2026-10-24 record](docs/validation-2026-10-24.md). These results do not qualify rendering, audible quality, exports, hardware devices or other games.
+On 2026-12-20, 67 local regression checks passed. On 2026-11-07 a real Godot 4.7.2 headless fixture ran the harness and the GDScript patterns guide with typed warnings as errors ([record](docs/validation-2026-11-07.md)). Earlier engine evidence is in the [2026-10-24 record](docs/validation-2026-10-24.md). These results do not qualify rendering, audible quality, exports, hardware devices or other games.
 
 ```bash
 python -m pip install -r assets/plantilla/tools/requirements.txt
