@@ -21,6 +21,7 @@ Independent review is a second look, not a guarantee. Bot metrics do not establi
 - Prototype work (M0-M1) is at most medium risk unless it touches saves or monetization.
 - Low/medium risk: one reviewer covers QA and applicable reviews. High risk: two concurrent reviewers, `--fresh` gate, adversarial tests.
 - The Producer authors tickets itself with the role skills, one at a time; role subagents take a ticket only when it is large, independent and can run in parallel (`ESTUDIO_WIP`, default 1). Reviewers are always subagents. Integrate one at a time by fast-forward.
+- Batch mode, for slow gates or when the Director asks for speed: several tickets merge into one integration branch that passes one gate and is integrated once. Authors only lint, parse-check and commit. The Producer owns the seams, fixture regeneration and the gate fixes (see `docs/AGENTES.md`).
 - Reviewers get ticket, spec and SHA, never author conclusions. New commits invalidate approvals for the criteria they touch.
 - After three failed review rounds, narrow, redesign or block. Never waive failed machine checks or blockers as debt.
 

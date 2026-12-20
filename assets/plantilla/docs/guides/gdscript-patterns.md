@@ -238,3 +238,7 @@ Suites run in parallel engines in any order: never depend on another suite's sta
 - `JSON.parse` returns every number as `float`, and integers above 2^53 lose precision: assign to a typed `int` on load (as in `from_dict` above) and keep large ids as strings.
 - A lambda connected to another object's signal must not capture a node that may be freed: capture `weakref(node)` and resolve with `get_ref()`.
 - Two scripts calling each other's static functions keep both loaded and leak at exit; keep dependencies one-way.
+- Deterministic simulation stays on the main thread. On Windows, math such as `exp()` on a `WorkerThreadPool` thread can differ in the last bits from the main thread and break replays. Slice long work into budgeted steps per frame instead.
+- Godot 4.4+ writes a `.uid` file next to each new script. Commit it with the script, or other checkouts and the gate see untracked churn.
+- A JSON round trip can move a float by one ulp. Compare reloaded saves with a small tolerance, or compare both sides after the same round trip, never raw float equality.
+- When a refactor moves or renames a function, search every caller (`grep -rn "name("`) before committing. A missed caller is a parse error that fails every script depending on that file.

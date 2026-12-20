@@ -55,6 +55,16 @@ Never waive a failed machine check or blocking finding as debt. Approved minor n
 
 **Delivery:** the author rebases on main, commits, runs the gate and reports ticket, SHA, files, evidence per criterion and limitations. Logs and PNGs stay in files; summaries stay short. Every review ends with `VERDICT: APPROVED`, `VERDICT: APPROVED_WITH_NOTES` or `VERDICT: CHANGES_REQUIRED`.
 
+**Batch delivery (slow gates):** when the gate takes longer than about 30 minutes, or the Director asks for speed over ceremony, authors stop after `tools/lint.sh --fix`, a cheap parse check and a commit. The Producer then:
+- merges the batch's branches into `integrate/BATCH-<id>` (from current main) and resolves conflicts;
+- checks the seams between tickets: method and field names called across modules, shared glue files, view-model fixtures;
+- regenerates any versioned fixtures;
+- commits new engine `.uid` files;
+- runs the cheapest engine step that parses every script and reads its log for `Parse Error` / `Compile Error`;
+- runs **one** gate on the batch head;
+- fixes every failure in one commit, re-gates, and integrates the batch by fast-forward.
+Do not re-gate per failure. If main gains documentation-only commits meanwhile, merge main into the batch branch: the cached tests are reused. Review drops to one round, on the batch diff, and only for high-risk content.
+
 **Integration:** one ticket at a time with `bash tools/integrate.sh <branch> <ID>`. It refuses non-fast-forward merges, so main always equals a gated SHA and needs no extra CI run. If main moved, the author rebases, the gate runs on the new SHA, and reviewers recheck only criteria touched by the rebase. Inspect affected captures, then mark the ticket INTEGRATED with its SHA.
 
 ## Ticket format
